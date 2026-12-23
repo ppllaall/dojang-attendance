@@ -107,7 +107,6 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-n
 .streaks b{color:var(--red)}
 .streaks button{background:none;border:0;padding:4px 0;font-weight:600;color:var(--ink);min-height:32px}
 .streaks button small{color:var(--red);font-weight:700;margin-left:4px}
-.rows .by{color:var(--ink-3);font-size:13px}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0;border-top:1px solid var(--line)}
 .month{padding:10px 16px;border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
 .month.now{background:var(--blue-soft)}
@@ -126,10 +125,6 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-n
 .empty{background:var(--surface);border:1px dashed var(--line-strong);border-radius:var(--r);padding:32px 16px;text-align:center;color:var(--ink-2)}
 .empty strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 
-.group{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:12px;overflow:hidden}
-.ghead{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface-2);border-bottom:1px solid var(--line);font-weight:700}
-.ghead small{color:var(--ink-2);font-weight:500}
-.ghead .cnt{margin-left:auto;font-variant-numeric:tabular-nums}
 .rows{list-style:none;margin:0;padding:0}
 .rows li{display:flex;align-items:center;gap:14px;padding:8px 16px;border-bottom:1px solid var(--line)}
 .rows li:last-child{border-bottom:0}
@@ -199,7 +194,6 @@ textarea.input{min-height:110px;resize:vertical}
   <div class="summary"><span><b id="cntIn" class="num">0</b>명 출석</span><span id="cntAb"></span><span id="cntOut"></span><span id="cntAll"></span><span class="slotsum" id="slotsum"></span></div>
   <nav>
    <button data-tab="check" class="on">출석 체크</button>
-   <button data-tab="log">기록 보기</button>
    <button data-tab="month">월별 출석표</button>
    <button data-tab="bday">생일</button>
    <button data-tab="setup">설정</button>
@@ -222,17 +216,6 @@ textarea.input{min-height:110px;resize:vertical}
   </div>
   <div id="editNote" class="banner" hidden>지금은 원생을 누르면 결석이나 도착 시각을 직접 적는 창이 열립니다. 다 적었으면 위의 ‘결석·시간 적기’를 다시 눌러 끄세요.</div>
   <div id="grid"></div>
- </div>
-
- <div id="tab-log" hidden>
-  <div class="tools">
-   <button class="chip on" data-view="slot">부별로</button>
-   <button class="chip" data-view="time">도착 순서대로</button>
-   <span class="grow"></span>
-   <button id="copyBtn" class="btn">글로 복사</button>
-  </div>
-  <div id="log"></div>
-  <details style="margin-top:8px"><summary class="small" style="cursor:pointer;padding:8px 0">복사가 안 될 때: 아래 글을 길게 눌러 선택하세요</summary><textarea id="copyText" class="copybox" readonly></textarea></details>
  </div>
 
  <div id="tab-month" hidden>
@@ -370,7 +353,7 @@ const S = {
   token:null, rev:-1, before:{}, day:keyOf(new Date()), students:[], studentsReady:false,
   settings:{slots:DEFAULT_SLOTS, early:20},
   checks:{}, dayReady:false,
-  tab:'check', filter:'all', edit:false, nick:'', streaks:[], mon:null, monDays:{}, monReady:false, calM:null, view:'slot', q:''
+  tab:'check', filter:'all', edit:false, nick:'', streaks:[], mon:null, monDays:{}, monReady:false, calM:null, q:''
 };
 
 /* ---------- server ---------- */
@@ -516,42 +499,6 @@ function renderGrid(){
   g.innerHTML = groups.filter(gr => gr.kids.length).map(gr => `<section class="sec"><h2 class="sechead"><i class="dot" style="background:${gr.start?slotColor(gr.name):'var(--line-strong)'}"></i>${esc(gr.name)}${gr.start?` <small class="num">${esc(gr.start)}</small>`:''} <small>${gr.kids.length}명</small></h2><div class="grid">${gr.kids.map(card).join('')}</div></section>`).join('');
 }
 
-function logItems(){
-  const name = id => (S.students.find(s=>s.id===id)||{}).name || (S.checks[id]?.name) || '(명단에서 뺀 원생)';
-  return Object.keys(S.checks).filter(checkOf).map(id => ({id, name:name(id), ...checkOf(id)})).sort((a,b)=>toMin(a.t)-toMin(b.t) || a.name.localeCompare(b.name,'ko'));
-}
-function renderLog(){
-  const items = logItems(), d = parseKey(S.day);
-  const head = `${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]}) 출석 ${items.length}명`;
-  const row = it => `<li><span class="t">${esc(it.t)}</span><span class="n">${esc(it.name)}</span>${S.view==='time'?`<span class="small">${esc(it.slot||'부 미정')}</span>`:''}${whoName(it.by)?`<span class="by">${esc(whoName(it.by))}</span>`:''}<button data-id="${esc(it.id)}">고치기</button></li>`;
-  let html = '', text = head + '\n';
-  if (!items.length) html = `<div class="empty" style="margin-bottom:12px"><strong>아직 출석한 원생이 없습니다</strong>출석 체크 탭에서 원생 이름을 누르면 여기에 모입니다.</div>`;
-  else if (S.view === 'time'){
-    html = `<div class="group"><div class="ghead">도착 순서<span class="cnt">${items.length}명</span></div><ul class="rows">${items.map(row).join('')}</ul></div>`;
-    text += items.map(it => `${it.t} ${it.name} (${it.slot||'부 미정'})`).join('\n');
-  } else {
-    const groups = slotsSorted().map(s => ({name:s.name, start:s.start, items:items.filter(i=>i.slot===s.name)}));
-    const known = new Set(groups.map(g=>g.name));
-    const other = items.filter(i => !known.has(i.slot));
-    if (other.length) groups.push({name:'부 미정', start:'', items:other});
-    html = groups.map(g => `<div class="group"><div class="ghead"><i class="dot" style="background:${slotColor(g.name)}"></i>${esc(g.name)}${g.start?` <small class="num">${esc(g.start)} 시작</small>`:''}<span class="cnt">${g.items.length}명</span></div>${g.items.length?`<ul class="rows">${g.items.map(row).join('')}</ul>`:''}</div>`).join('');
-    text += groups.filter(g=>g.items.length).map(g => `\n[${g.name}] ${g.items.length}명\n` + g.items.map(it=>`${it.t} ${it.name}`).join('\n')).join('\n');
-  }
-  const nm = id => (S.students.find(s=>s.id===id)||{}).name || S.checks[id]?.name || '';
-  const absent = Object.keys(S.checks).filter(absentOf).map(id => ({name:nm(id), reason:absentOf(id).reason||''})).filter(x=>x.name).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
-  const notCome = sortedKids().filter(k => !checkOf(k.id) && !absentOf(k.id));
-  if (absent.length){
-    html += `<div class="group"><div class="ghead"><i class="dot" style="background:var(--red)"></i>결석<span class="cnt">${absent.length}명</span></div><ul class="rows">${absent.map(a=>`<li><span class="n">${esc(a.name)}</span><span class="small">${esc(a.reason)}</span></li>`).join('')}</ul></div>`;
-    text += `\n\n[결석] ${absent.length}명\n` + absent.map(a => a.name + (a.reason?` (${a.reason})`:'')).join('\n');
-  }
-  if (notCome.length && S.students.length){
-    html += `<div class="group"><div class="ghead"><i class="dot" style="background:var(--line-strong)"></i>안 온 원생 <small>결석 표시 없음</small><span class="cnt">${notCome.length}명</span></div><p style="margin:0;padding:10px 16px;color:var(--ink-2)">${notCome.map(k=>esc(k.name)).join(', ')}</p></div>`;
-    text += `\n\n[안 온 원생] ${notCome.length}명\n` + notCome.map(k=>k.name).join(', ');
-  }
-  $('log').innerHTML = html;
-  $('copyText').value = text;
-}
-
 function renderSetup(){
   const ss = S.settings.slots || [];
   if (!document.activeElement?.closest('#slots, #early')){
@@ -571,7 +518,6 @@ function renderSetup(){
 function render(){
   renderHeader();
   if (S.tab==='check') renderGrid();
-  if (S.tab==='log') renderLog();
   if (S.tab==='setup') renderSetup();
   if (S.tab==='month') renderMonth();
   if (S.tab==='check') renderStreaks();
@@ -692,27 +638,18 @@ $('grid').addEventListener('click', e => {
   const isToday = S.day === keyOf(new Date());
   if (S.edit || checkOf(kid.id) || absentOf(kid.id) || !isToday) openSheet(kid.id); else checkIn(kid);
 });
-$('log').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) openSheet(b.dataset.id); });
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   S.tab = b.dataset.tab;
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
-  ['check','log','month','bday','setup'].forEach(t => $('tab-'+t).hidden = t !== S.tab);
+  ['check','month','bday','setup'].forEach(t => $('tab-'+t).hidden = t !== S.tab);
   try { localStorage.setItem('att.tab', S.tab); } catch {}
   render();
 }));
 document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
   S.filter = b.dataset.filter; document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('on', x===b)); renderGrid();
 }));
-document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-  S.view = b.dataset.view; document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x===b)); renderLog();
-}));
 $('editMode').addEventListener('click', () => { S.edit = !S.edit; $('editMode').classList.toggle('on', S.edit); $('editMode').setAttribute('aria-pressed', S.edit); $('editNote').hidden = !S.edit; });
 $('search').addEventListener('input', e => { S.q = e.target.value; renderGrid(); });
-$('copyBtn').addEventListener('click', async () => {
-  renderLog();
-  try { await navigator.clipboard.writeText($('copyText').value); toast('복사했습니다'); }
-  catch { document.querySelector('#tab-log details').open = true; $('copyText').select(); toast('아래 글을 선택해 복사하세요'); }
-});
 const shiftDay = n => { const d = parseKey(S.day); d.setDate(d.getDate()+n); goDay(keyOf(d)); };
 $('prev').addEventListener('click', () => shiftDay(-1));
 $('next').addEventListener('click', () => shiftDay(1));
@@ -933,8 +870,8 @@ function signedOut(msg){
   S.token = null; store.set('att.token', null);
   Object.assign(S, {students:[], checks:{}, before:{}, streaks:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
   closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('toast').hidden = true;
-  $('grid').innerHTML = $('log').innerHTML = $('monWrap').innerHTML = $('roster').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
-  $('copyText').value = $('monText').value = '';
+  $('grid').innerHTML = $('monWrap').innerHTML = $('roster').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
+  $('monText').value = '';
   $('app').hidden = true; $('login').hidden = false; $('loginNick').value = store.get('att.nick') || ''; $('loginPw').value = ''; loginMsg(msg);
 }
 function signedIn(token){
