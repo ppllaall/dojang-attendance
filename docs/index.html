@@ -221,7 +221,8 @@ textarea.input{min-height:110px;resize:vertical}
  <div id="tab-month" hidden>
   <div class="tools">
    <div class="datebar light"><button id="monPrev" aria-label="이전 달">◀</button><span id="monTitle" class="montitle"></span><button id="monNext" aria-label="다음 달">▶</button></div>
-   <span class="grow"></span>
+   <button class="chip on" data-order="name">이름순</button>
+   <button class="chip" data-order="slot">부별로</button>
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
   <p class="small" style="margin:0 0 8px">칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석입니다. 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
@@ -353,7 +354,7 @@ const S = {
   token:null, rev:-1, before:{}, day:keyOf(new Date()), students:[], studentsReady:false,
   settings:{slots:DEFAULT_SLOTS, early:20},
   checks:{}, dayReady:false,
-  tab:'check', filter:'all', edit:false, nick:'', streaks:[], mon:null, monDays:{}, monReady:false, calM:null, q:''
+  tab:'check', filter:'all', edit:false, nick:'', streaks:[], mon:null, monDays:{}, monReady:false, monOrder:'name', calM:null, q:''
 };
 
 /* ---------- server ---------- */
@@ -766,14 +767,15 @@ function renderMonth(){
   if (!S.monReady){ $('monWrap').innerHTML = '<div class="empty">불러오는 중…</div>'; return; }
   const days = Array.from({length:nd}, (_, i) => { const dt = new Date(y, m, i+1), key = `${k}-${pad(i+1)}`, ch = S.monDays[key] || {}; return {d:i+1, dt, key, ch, cls:Object.values(ch).some(c => c && c.t)}; });
   const slotNo = name => /^\d+부$/.test(name) ? name.slice(0,-1) : (name||'').replace(/^[^가-힣]+/,'').slice(0,2) || name || 'O';
-  const groups = slotsSorted().map(sl => ({name:sl.name, kids:[]})); const rest = {name:'보통 오는 부 모름', kids:[]};
+  const bySlot = S.monOrder === 'slot';
+  const groups = bySlot ? slotsSorted().map(sl => ({name:sl.name, kids:[]})) : []; const rest = {name:bySlot ? '보통 오는 부 모름' : '', kids:[]};
   sortedKids().forEach(kd => (groups.find(g => g.name === usualOf(kd)) || rest).kids.push(kd));
   if (rest.kids.length) groups.push(rest);
   const classDays = days.filter(d => d.cls).length;
   let head = `<tr><th class="who">이름</th>${days.map(d => `<th class="${d.dt.getDay()?'':'sun'}">${d.d}<small>${WD[d.dt.getDay()]}</small></th>`).join('')}<th class="sum">출석</th><th class="sum">결석</th></tr>`;
   let body = '', tsv = [['이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
   groups.filter(g => g.kids.length).forEach(g => {
-    body += `<tr class="grp"><td class="who">${esc(g.name)}</td><td colspan="${nd+2}"></td></tr>`;
+    if (g.name) body += `<tr class="grp"><td class="who">${esc(g.name)}</td><td colspan="${nd+2}"></td></tr>`;
     g.kids.forEach(kd => {
       let p = 0, x = 0; const cells = [], tc = [];
       days.forEach(d => {
@@ -792,6 +794,9 @@ function renderMonth(){
 }
 $('monPrev').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m-1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
 $('monNext').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m+1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
+document.querySelectorAll('[data-order]').forEach(b => b.addEventListener('click', () => {
+  S.monOrder = b.dataset.order; document.querySelectorAll('[data-order]').forEach(x => x.classList.toggle('on', x===b)); renderMonth();
+}));
 $('monCopy').addEventListener('click', async () => {
   renderMonth();
   try { await navigator.clipboard.writeText($('monText').value); toast('복사했습니다. 엑셀에 붙여 넣으면 칸이 나뉩니다'); }
