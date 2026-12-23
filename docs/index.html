@@ -254,6 +254,7 @@ textarea.input{min-height:110px;resize:vertical}
   <div class="tools">
    <div class="datebar light"><button id="monPrev" aria-label="이전 달">◀</button><span id="monTitle" class="montitle"></span><button id="monNext" aria-label="다음 달">▶</button></div>
    <button class="chip on" data-order="name">이름순</button>
+   <button class="chip" data-order="grade">학년순</button>
    <button class="chip" data-order="slot">부별로</button>
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
@@ -274,7 +275,7 @@ textarea.input{min-height:110px;resize:vertical}
   </section>
   <section class="panel">
    <h2>생일 적기 <span id="bdayCnt" class="small"></span></h2>
-   <p class="hint">3-15처럼 월-일로 적으면 바로 저장됩니다. 2017-03-15나 0315로 적어도 됩니다.</p>
+   <p class="hint">2017-3-15나 20170315처럼 적으면 바로 저장됩니다. 태어난 해로 학년과 유치부를 정합니다. 3-15처럼 월-일만 적어도 됩니다.</p>
    <div class="pad" style="padding-top:0"><input id="bdaySearch" class="input" type="search" placeholder="이름 찾기" autocomplete="off"></div>
    <ul id="bdayList" class="roster"></ul>
   </section>
@@ -441,6 +442,12 @@ function slotsAt(t){
 function slotFor(t, kid){
   const c = slotsAt(t);
   if (c.length === 1) return c[0];
+  // 유치부 and 5부 start together: age decides, 7세 and younger go to 유치부
+  const g = kid ? gradeOf(kid, S.day) : null, kinder = c.filter(n => n.includes('유치'));
+  if (g !== null && kinder.length){
+    const fit = g <= 0 ? kinder : c.filter(n => !kinder.includes(n));
+    if (fit.length === 1) return fit[0];
+  }
   return kid && c.includes(usualOf(kid)) ? usualOf(kid) : '';
 }
 const kidOf = id => S.students.find(s => s.id === id);
@@ -460,7 +467,21 @@ function normBirth(v){
   if (!(m>=1 && m<=12 && dd>=1 && dd<=31)) return null;
   return `${pad(m)}-${pad(dd)}`;
 }
-const showBirth = b => b ? `${+b.slice(0,2)}-${+b.slice(3)}` : '';
+// the year, when the text has one: 2017-3-15, 20170315, 17-3-15
+function yearOf(v){
+  const d = String(v||'').replace(/[^0-9]+/g,' ').trim().split(' ').filter(Boolean), now = new Date().getFullYear();
+  let y = d.length >= 3 ? +d[0] : d.length === 1 && d[0].length === 8 ? +d[0].slice(0,4) : null;
+  if (y !== null && y < 100) y += y + 2000 > now ? 1900 : 2000;
+  return y >= 1920 && y <= now ? y : null;
+}
+const showBirth = (b, y) => b ? `${y ? y+'-' : ''}${+b.slice(0,2)}-${+b.slice(3)}` : '';
+// school grade on a date (the school year starts in March): 1 = 초1, 7 = 중1, 0 = 7세, -1 = 6세; null when unknown
+function gradeOf(k, key){
+  if (!k.year) return null;
+  const g = +key.slice(0,4) - (+key.slice(5,7) < 3 ? 1 : 0) - k.year - 6;
+  return g < -4 ? null : Math.min(g, 13);
+}
+const gradeName = g => g === null ? '학년 모름' : g <= 0 ? `${g+7}세` : g <= 6 ? `초${g}` : g <= 9 ? `중${g-6}` : g <= 12 ? `고${g-9}` : '성인';
 const isBday = (k, day) => k.birth && k.birth === day.slice(5);
 // days off as they stood on that date; {f:from, d:weekday digits}
 const offDays = (k, key) => { let d = '', f = ''; for (const e of k.off || []) if (e.f <= key && e.f >= f){ f = e.f; d = e.d; } return d; };
@@ -526,7 +547,7 @@ function renderBdays(){
   if (document.activeElement?.dataset?.bd) return;
   const q = $('bdaySearch').value.trim();
   const kids = [...S.students].filter(k => !q || k.name.includes(q)).sort((a,b) => a.name.localeCompare(b.name,'ko'));
-  ul.innerHTML = kids.map(k => `<li><span class="n" style="flex:1;font-weight:600">${esc(k.name)}</span><input class="input num" id="bd-${esc(k.id)}" data-bd="${esc(k.id)}" value="${esc(showBirth(k.birth))}" placeholder="월-일" inputmode="numeric" aria-label="${esc(k.name)} 생일" style="flex:0 0 110px"></li>`).join('');
+  ul.innerHTML = kids.map(k => `<li><span class="n" style="flex:1;font-weight:600">${esc(k.name)}</span><input class="input num" id="bd-${esc(k.id)}" data-bd="${esc(k.id)}" value="${esc(showBirth(k.birth, k.year))}" placeholder="연-월-일" inputmode="numeric" aria-label="${esc(k.name)} 생일" style="flex:0 0 130px"></li>`).join('');
 }
 
 function folded(){
@@ -788,7 +809,7 @@ async function addKids(names){
   const rows = names.map(line => {
     const name = String(line).replace(/[0-9.\/\-]+/g,' ').replace(/[\t,]+/g,' ').trim().replace(/\s+/g,' ');
     const digits = String(line).match(/[0-9][0-9.\/\-\s]*[0-9]/);
-    return {name, birth: digits ? (normBirth(digits[0]) || '') : ''};
+    return {name, birth: digits ? (normBirth(digits[0]) || '') : '', year: digits ? yearOf(digits[0]) : null};
   }).filter(r => r.name);
   names = rows.map(r => r.name);
   if (!names.length) return;
@@ -798,7 +819,7 @@ async function addKids(names){
   const dup = names.length - fresh.length;
   if (fresh.length){
     let ok = false;
-    await queue(async () => { await call('att_students_add', {p_rows:fresh.map(name => ({name, birth:rows.find(r=>r.name===name)?.birth || ''}))}); ok = true; });
+    await queue(async () => { await call('att_students_add', {p_rows:fresh.map(name => ({name, birth:rows.find(r=>r.name===name)?.birth || '', year:rows.find(r=>r.name===name)?.year ?? null}))}); ok = true; });
     if (!ok) return;
   }
   toast(`${fresh.length}명 넣었습니다${dup?` (이미 있는 ${dup}명은 뺐습니다)`:''}`);
@@ -831,10 +852,11 @@ $('bdayList').addEventListener('change', e => {
   const id = e.target.dataset.bd; if (!id) return;
   const raw = e.target.value.trim(), kid = S.students.find(s=>s.id===id); if (!kid) return;
   const birth = raw ? normBirth(raw) : '';
-  if (birth === null){ toast('생일은 3-15처럼 월-일로 적어 주세요', true); e.target.value = showBirth(kid.birth); return; }
-  e.target.value = showBirth(birth);
-  if ((kid.birth||'') === birth) return;
-  queue(async () => { await call('att_student_update', {p_id:id, p_patch:{birth}}); toast(`${kid.name} 생일 ${birth ? showBirth(birth) : '지움'}`); });
+  if (birth === null){ toast('생일은 2017-3-15처럼 적어 주세요', true); e.target.value = showBirth(kid.birth, kid.year); return; }
+  const year = birth ? yearOf(raw) ?? kid.year ?? null : null;
+  e.target.value = showBirth(birth, year);
+  if ((kid.birth||'') === birth && (kid.year ?? null) === year) return;
+  queue(async () => { await call('att_student_update', {p_id:id, p_patch:{birth, year}}); toast(`${kid.name} 생일 ${birth ? showBirth(birth, year) : '지움'}`); });
 });
 $('roster').addEventListener('focusout', () => setTimeout(renderSetup, 800));
 let delId = null, delFn = null;
@@ -872,15 +894,20 @@ function renderMonth(){
   const todayKey = keyOf(new Date());
   const days = Array.from({length:nd}, (_, i) => { const dt = new Date(y, m, i+1), key = `${k}-${pad(i+1)}`, ch = (key === S.day && S.dayReady ? S.checks : S.monDays[key]) || {}; return {d:i+1, dt, key, now:key === todayKey, ch, cls:Object.values(ch).some(c => c && c.t)}; });
   const slotNo = name => /^\d+부$/.test(name) ? name.slice(0,-1) : (name||'').replace(/^[^가-힣]+/,'').slice(0,2) || name || 'O';
-  const bySlot = S.monOrder === 'slot';
-  const groups = bySlot ? slotsSorted().map(sl => ({name:sl.name, kids:[]})) : []; const rest = {name:bySlot ? '보통 오는 부 모름' : '', kids:[]};
-  sortedKids().forEach(kd => (groups.find(g => g.name === usualOf(kd)) || rest).kids.push(kd));
-  if (rest.kids.length) groups.push(rest);
+  const order = S.monOrder, kids = sortedKids();
+  let groups = [{name:'', kids}];
+  if (order === 'slot'){
+    groups = [...slotsSorted().map(sl => sl.name), ''].map(n => ({name:n || '보통 오는 부 모름', kids:[], slot:n}));
+    kids.forEach(kd => (groups.find(g => g.slot && g.slot === usualOf(kd)) || groups[groups.length-1]).kids.push(kd));
+  } else if (order === 'grade'){
+    const by = new Map(); kids.forEach(kd => { const g = gradeOf(kd, `${k}-01`); by.set(g, [...(by.get(g) || []), kd]); });
+    groups = [...by.keys()].sort((a,b) => (a ?? 99) - (b ?? 99)).map(g => ({name:gradeName(g), kids:by.get(g)}));
+  }
   const classDays = days.filter(d => d.cls).length;
   let head = `<tr><th class="who">이름</th>${days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.d}<small>${d.now?'오늘':WD[d.dt.getDay()]}</small></th>`).join('')}<th class="sum">출석</th><th class="sum">결석</th></tr>`;
-  let body = '', tsv = [['이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
+  let body = '', tsv = [[...(order === 'grade' ? ['학년'] : []), '이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
   groups.filter(g => g.kids.length).forEach(g => {
-    if (g.name) body += `<tr class="grp"><td class="who">${esc(g.name)}</td><td colspan="${nd+2}"></td></tr>`;
+    if (g.name) body += `<tr class="grp"><td class="who">${esc(g.name)}${order === 'grade' ? ` ${g.kids.length}명` : ''}</td><td colspan="${nd+2}"></td></tr>`;
     g.kids.forEach(kd => {
       let p = 0, x = 0; const cells = [], tc = [];
       days.forEach(d => {
@@ -891,7 +918,7 @@ function renderMonth(){
         else { cells.push(`<td class="${d.now?'now':d.cls?'':'off'}"></td>`); tc.push(''); }
       });
       body += `<tr><td class="who">${esc(kd.name)}</td>${cells.join('')}<td class="sum">${p}</td><td class="sum">${x||''}</td></tr>`;
-      tsv.push([kd.name, ...tc, p, x].join('\t'));
+      tsv.push([...(order === 'grade' ? [g.name] : []), kd.name, ...tc, p, x].join('\t'));
     });
   });
   if (!S.students.length) body = `<tr><td class="who" colspan="${nd+3}">등록된 원생이 없습니다</td></tr>`;
