@@ -103,7 +103,9 @@ table.mt{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0
 .mt .off{background:var(--surface-2)}
 .mt .p{color:var(--blue);font-weight:700}
 .mt .x{color:var(--red);font-weight:700}
-.mt td.now{background:var(--blue-soft)}
+.mt td.now{background:var(--blue-soft);font-size:13px;letter-spacing:-.03em}
+.mt th.now{width:54px}
+.mt td.x.now{color:var(--red)}
 .mt thead th.now,.mt thead th.now small{background:var(--blue);color:var(--on-blue)}
 .mt .sum{font-weight:700}
 .mt thead .sum{font-size:12px}
@@ -259,8 +261,8 @@ textarea.input{min-height:110px;resize:vertical}
    <button class="chip" data-order="slot">부별로</button>
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
-  <p class="small" style="margin:0 0 8px">칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
-  <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">오늘</button><button id="monR" class="btn">뒤 날짜 ▶</button></div>
+  <p class="small" style="margin:0 0 8px">이름 옆은 오늘 온 수업입니다. 날짜 칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
+  <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">최근 날짜</button><button id="monR" class="btn">뒤 날짜 ▶</button></div>
   <div id="monWrap" class="panel tablewrap"></div>
   <details style="margin-top:8px"><summary class="small" style="cursor:pointer;padding:8px 0">복사가 안 될 때: 아래 글을 길게 눌러 선택하세요</summary><textarea id="monText" class="copybox" readonly></textarea></details>
  </div>
@@ -910,35 +912,37 @@ function renderMonth(){
   }
   const classDays = days.filter(d => d.cls).length;
   // Only the columns that fit are drawn, so there is nothing to slide sideways (iOS put a hidden-overflow table back to day 1).
-  const total = nd + 2, fit = monFit(), nowAt = days.findIndex(d => d.now);
-  if (S.monJump){ S.monFrom = nowAt < 0 ? 0 : nowAt - fit + 1; S.monJump = false; }
+  // Today has its own column beside the name and is left out of the strip of dates.
+  const nowAt = days.findIndex(d => d.now), pin = nowAt >= 0, total = nd + 2 - (pin ? 1 : 0), fit = monFit(pin);
+  if (S.monJump){ S.monFrom = pin ? nowAt - fit : 0; S.monJump = false; }
   S.monFrom = Math.max(0, Math.min(S.monFrom, total - fit));
-  const cut = a => a.slice(S.monFrom, S.monFrom + fit).join('');
-  let head = `<tr><th class="who">이름</th>${cut([...days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.d}<small>${d.now?'오늘':WD[d.dt.getDay()]}</small></th>`), '<th class="sum">출석</th>', '<th class="sum">결석</th>'])}</tr>`;
+  const cut = a => (pin ? a[nowAt] : '') + a.filter((_, i) => i !== nowAt).slice(S.monFrom, S.monFrom + fit).join('');
+  let head = `<tr><th class="who">이름</th>${cut([...days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.now?'오늘':d.d}<small>${d.now?`${d.d}일`:WD[d.dt.getDay()]}</small></th>`), '<th class="sum">출석</th>', '<th class="sum">결석</th>'])}</tr>`;
   let body = '', tsv = [[...(order === 'grade' ? ['학년'] : []), '이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
   groups.filter(g => g.kids.length).forEach(g => {
-    if (g.name) body += `<tr class="grp"><td colspan="${Math.min(fit, total)+1}">${esc(g.name)}${order === 'grade' ? ` ${g.kids.length}명` : ''}</td></tr>`;
+    if (g.name) body += `<tr class="grp"><td colspan="${Math.min(fit, total)+(pin?2:1)}">${esc(g.name)}${order === 'grade' ? ` ${g.kids.length}명` : ''}</td></tr>`;
     g.kids.forEach(kd => {
       let p = 0, x = 0; const cells = [], tc = [];
       days.forEach(d => {
         const c = d.ch[kd.id];
-        if (c && c.t){ p++; const n = slotNo(c.slot); cells.push(`<td class="p${d.now?' now':''}" title="${esc(c.t)} ${esc(c.slot||'')}">${n}</td>`); tc.push(n); }
-        else if (c && c.absent){ x++; cells.push(`<td class="x${d.now?' now':''}" title="${esc(c.reason||'결석')}">X</td>`); tc.push('X'); }
-        else if (d.key <= todayKey && isOff(kd, d.key)){ cells.push(`<td class="f${d.now?' now':d.cls?'':' off'}" title="고정결석">고</td>`); tc.push('고'); }
+        if (c && c.t){ p++; const n = slotNo(c.slot); cells.push(`<td class="p${d.now?' now':''}" title="${esc(c.t)} ${esc(c.slot||'')}">${d.now ? esc(c.slot||'출석') : n}</td>`); tc.push(n); }
+        else if (c && c.absent){ x++; cells.push(`<td class="x${d.now?' now':''}" title="${esc(c.reason||'결석')}">${d.now?'결석':'X'}</td>`); tc.push('X'); }
+        else if (d.key <= todayKey && isOff(kd, d.key)){ cells.push(`<td class="f${d.now?' now':d.cls?'':' off'}" title="고정결석">${d.now?'고정':'고'}</td>`); tc.push('고'); }
         else { cells.push(`<td class="${d.now?'now':d.cls?'':'off'}"></td>`); tc.push(''); }
       });
       body += `<tr><td class="who">${esc(kd.name)}</td>${cut([...cells, `<td class="sum">${p}</td>`, `<td class="sum">${x||''}</td>`])}</tr>`;
       tsv.push([...(order === 'grade' ? [g.name] : []), kd.name, ...tc, p, x].join('\t'));
     });
   });
-  if (!S.students.length) body = `<tr><td class="who" colspan="${fit+1}">등록된 원생이 없습니다</td></tr>`;
+  if (!S.students.length) body = `<tr><td class="who" colspan="${fit+2}">등록된 원생이 없습니다</td></tr>`;
   const w = $('monWrap'), html = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if (w._html !== html || !w.querySelector('.mt')){ const top = w.scrollTop; w.innerHTML = w._html = html; w.scrollTop = top; }
-  $('monNav').hidden = fit >= total; $('monT').hidden = nowAt < 0;
+  $('monNav').hidden = fit >= total; $('monT').hidden = !pin;
   $('monL').disabled = S.monFrom <= 0; $('monR').disabled = S.monFrom >= total - fit;
   $('monText').value = `${y}년 ${m+1}월 출석 (수업한 날 ${classDays}일)\n` + tsv.join('\n');
 }
-const monFit = () => Math.max(3, Math.floor(($('monWrap').clientWidth - 96) / 29));
+const monHasToday = () => { const d = new Date(); return S.mon?.y === d.getFullYear() && S.mon?.m === d.getMonth(); };
+const monFit = (pin = monHasToday()) => Math.max(3, Math.floor(($('monWrap').clientWidth - 96 - (pin ? 54 : 0)) / 29));
 const monGo = n => { S.monFrom += n; renderMonth(); };
 $('monL').addEventListener('click', () => monGo(-monFit()));
 $('monR').addEventListener('click', () => monGo(monFit()));
