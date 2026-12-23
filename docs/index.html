@@ -583,8 +583,11 @@ function renderGrid(){
     if (fixedOf(k)) return `<button class="kid fix" data-id="${esc(k.id)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st">고정결석</span></button>`;
     return `<button class="kid" data-id="${esc(k.id)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st">누르면 출석</span></button>`;
   };
-  const groups = slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:list.filter(k => usualOf(k) === sl.name)}));
-  const rest = list.filter(k => !groups.some(gr => gr.name === usualOf(k)));
+  // absentees leave their class and gather in one section: marked today first, then fixed days off
+  const away = [...list.filter(k => absentOf(k.id)), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
+  const groups = slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:here.filter(k => usualOf(k) === sl.name)}));
+  const rest = here.filter(k => !groups.some(gr => gr.name === usualOf(k)));
+  groups.push({name:'결석', away:true, kids:away});
   if (rest.length) groups.push({name:'보통 오는 부 모름', start:'', kids:rest});
   const shown = groups.filter(gr => gr.kids.length);
   // folds last for the day, so nobody is hidden the next morning; a search always opens everything
@@ -593,7 +596,7 @@ function renderGrid(){
   $('foldAll').textContent = shown.every(gr => folded().has(gr.name)) ? '모두 펼치기' : '모두 접기';
   g.innerHTML = shown.map(gr => {
     const f = isFolded(gr.name), came = gr.kids.filter(k => checkOf(k.id)).length;
-    return `<section class="sec"><h2 class="sechead"><button class="secbtn" data-fold="${esc(gr.name)}" aria-expanded="${!f}"><i class="dot" style="background:${gr.start?slotColor(gr.name):'var(--line-strong)'}"></i>${esc(gr.name)}${gr.start?` <small class="num">${esc(gr.start)}</small>`:''} <small>${gr.kids.length}명 중 ${came}명 옴</small><span class="chev">${f?'펼치기 ▼':'접기 ▲'}</span></button></h2>${f?'':`<div class="grid">${gr.kids.map(card).join('')}</div>`}</section>`;
+    return `<section class="sec"><h2 class="sechead"><button class="secbtn" data-fold="${esc(gr.name)}" aria-expanded="${!f}"><i class="dot" style="background:${gr.away?'var(--red)':gr.start?slotColor(gr.name):'var(--line-strong)'}"></i>${esc(gr.name)}${gr.start?` <small class="num">${esc(gr.start)}</small>`:''} <small>${gr.kids.length}명${gr.away?'':` 중 ${came}명 옴`}</small><span class="chev">${f?'펼치기 ▼':'접기 ▲'}</span></button></h2>${f?'':`<div class="grid">${gr.kids.map(card).join('')}</div>`}</section>`;
   }).join('');
 }
 
