@@ -100,6 +100,8 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-n
 .mt .off{background:var(--surface-2)}
 .mt .p{color:var(--blue);font-weight:700}
 .mt .x{color:var(--red);font-weight:700}
+.mt td.now{background:var(--blue-soft)}
+.mt thead th.now,.mt thead th.now small{background:var(--blue);color:var(--on-blue)}
 .mt .sum{padding:0 8px;font-weight:700}
 .mt tr.grp td{background:var(--surface-2);text-align:left;padding:4px 10px;font-weight:700;color:var(--ink-2)}
 .mt tr.grp td.who{background:var(--surface-2)}
@@ -640,7 +642,7 @@ $('grid').addEventListener('click', e => {
   if (S.edit || checkOf(kid.id) || absentOf(kid.id) || !isToday) openSheet(kid.id); else checkIn(kid);
 });
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
-  S.tab = b.dataset.tab;
+  S.tab = b.dataset.tab; S.monJump = true;
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
   ['check','month','bday','setup'].forEach(t => $('tab-'+t).hidden = t !== S.tab);
   try { localStorage.setItem('att.tab', S.tab); } catch {}
@@ -759,20 +761,21 @@ async function loadMonth(){
     if (S.tab === 'month') renderMonth();
   } catch(e){ console.error(e); if (k === monKey() && !S.monReady && S.tab === 'month') $('monWrap').innerHTML = '<div class="empty">월별 기록을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>'; }
 }
-function subMonth(){ S.monReady = false; S.monDays = {}; loadMonth(); }
+function subMonth(){ S.monJump = true; S.monReady = false; S.monDays = {}; loadMonth(); }
 function renderMonth(){
   if (!S.mon){ const d = new Date(); S.mon = {y:d.getFullYear(), m:d.getMonth()}; if (S.token) subMonth(); }
   const {y, m} = S.mon, nd = new Date(y, m+1, 0).getDate(), k = monKey();
   $('monTitle').textContent = `${y}년 ${m+1}월`;
   if (!S.monReady){ $('monWrap').innerHTML = '<div class="empty">불러오는 중…</div>'; return; }
-  const days = Array.from({length:nd}, (_, i) => { const dt = new Date(y, m, i+1), key = `${k}-${pad(i+1)}`, ch = S.monDays[key] || {}; return {d:i+1, dt, key, ch, cls:Object.values(ch).some(c => c && c.t)}; });
+  const todayKey = keyOf(new Date());
+  const days = Array.from({length:nd}, (_, i) => { const dt = new Date(y, m, i+1), key = `${k}-${pad(i+1)}`, ch = (key === S.day && S.dayReady ? S.checks : S.monDays[key]) || {}; return {d:i+1, dt, key, now:key === todayKey, ch, cls:Object.values(ch).some(c => c && c.t)}; });
   const slotNo = name => /^\d+부$/.test(name) ? name.slice(0,-1) : (name||'').replace(/^[^가-힣]+/,'').slice(0,2) || name || 'O';
   const bySlot = S.monOrder === 'slot';
   const groups = bySlot ? slotsSorted().map(sl => ({name:sl.name, kids:[]})) : []; const rest = {name:bySlot ? '보통 오는 부 모름' : '', kids:[]};
   sortedKids().forEach(kd => (groups.find(g => g.name === usualOf(kd)) || rest).kids.push(kd));
   if (rest.kids.length) groups.push(rest);
   const classDays = days.filter(d => d.cls).length;
-  let head = `<tr><th class="who">이름</th>${days.map(d => `<th class="${d.dt.getDay()?'':'sun'}">${d.d}<small>${WD[d.dt.getDay()]}</small></th>`).join('')}<th class="sum">출석</th><th class="sum">결석</th></tr>`;
+  let head = `<tr><th class="who">이름</th>${days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.d}<small>${d.now?'오늘':WD[d.dt.getDay()]}</small></th>`).join('')}<th class="sum">출석</th><th class="sum">결석</th></tr>`;
   let body = '', tsv = [['이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
   groups.filter(g => g.kids.length).forEach(g => {
     if (g.name) body += `<tr class="grp"><td class="who">${esc(g.name)}</td><td colspan="${nd+2}"></td></tr>`;
@@ -780,9 +783,9 @@ function renderMonth(){
       let p = 0, x = 0; const cells = [], tc = [];
       days.forEach(d => {
         const c = d.ch[kd.id];
-        if (c && c.t){ p++; const n = slotNo(c.slot); cells.push(`<td class="p" title="${esc(c.t)} ${esc(c.slot||'')}">${n}</td>`); tc.push(n); }
-        else if (c && c.absent){ x++; cells.push(`<td class="x" title="${esc(c.reason||'결석')}">X</td>`); tc.push('X'); }
-        else { cells.push(`<td class="${d.cls?'':'off'}"></td>`); tc.push(''); }
+        if (c && c.t){ p++; const n = slotNo(c.slot); cells.push(`<td class="p${d.now?' now':''}" title="${esc(c.t)} ${esc(c.slot||'')}">${n}</td>`); tc.push(n); }
+        else if (c && c.absent){ x++; cells.push(`<td class="x${d.now?' now':''}" title="${esc(c.reason||'결석')}">X</td>`); tc.push('X'); }
+        else { cells.push(`<td class="${d.now?'now':d.cls?'':'off'}"></td>`); tc.push(''); }
       });
       body += `<tr><td class="who">${esc(kd.name)}</td>${cells.join('')}<td class="sum">${p}</td><td class="sum">${x||''}</td></tr>`;
       tsv.push([kd.name, ...tc, p, x].join('\t'));
@@ -790,6 +793,11 @@ function renderMonth(){
   });
   if (!S.students.length) body = `<tr><td class="who" colspan="${nd+3}">등록된 원생이 없습니다</td></tr>`;
   $('monWrap').innerHTML = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  if (S.monJump){
+    // today sits far to the right on a phone: open the table with it in view
+    const w = $('monWrap'), th = w.querySelector('th.now');
+    S.monJump = false; w.scrollLeft = th ? th.offsetLeft + th.offsetWidth - w.clientWidth + 8 : 0;
+  }
   $('monText').value = `${y}년 ${m+1}월 출석 (수업한 날 ${classDays}일)\n` + tsv.join('\n');
 }
 $('monPrev').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m-1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
