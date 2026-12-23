@@ -94,21 +94,20 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .tablewrap{overflow:hidden auto;touch-action:pan-y;overscroll-behavior-x:none;max-height:75vh}
 .monnav{display:flex;gap:8px;margin-bottom:8px}
 .monnav .btn{flex:1;padding:8px 6px}
-table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
-.mt th,.mt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;padding:0;min-width:28px;height:32px;white-space:nowrap}
+table.mt{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
+.mt th,.mt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;padding:0;height:32px;white-space:nowrap;overflow:hidden}
 .mt thead th{position:sticky;top:0;background:var(--surface-2);z-index:2;font-weight:600;color:var(--ink-2);height:40px;line-height:1.1}
 .mt thead th small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
 .mt thead th.sun small{color:var(--red)}
-.mt .who{position:sticky;left:0;background:var(--surface);z-index:1;text-align:left;padding:0 10px;min-width:84px;font-weight:600}
-.mt thead .who{z-index:3;background:var(--surface-2)}
+.mt .who{width:96px;text-align:left;padding:0 4px 0 10px;font-weight:600;text-overflow:ellipsis}
 .mt .off{background:var(--surface-2)}
 .mt .p{color:var(--blue);font-weight:700}
 .mt .x{color:var(--red);font-weight:700}
 .mt td.now{background:var(--blue-soft)}
 .mt thead th.now,.mt thead th.now small{background:var(--blue);color:var(--on-blue)}
-.mt .sum{padding:0 8px;font-weight:700}
+.mt .sum{font-weight:700}
+.mt thead .sum{font-size:12px}
 .mt tr.grp td{background:var(--surface-2);text-align:left;padding:4px 10px;font-weight:700;color:var(--ink-2)}
-.mt tr.grp td.who{background:var(--surface-2)}
 .streaks{border-left:4px solid var(--red);display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
 .streaks b{color:var(--red)}
 .streaks button{background:none;border:0;padding:4px 0;font-weight:600;color:var(--ink);min-height:32px}
@@ -409,7 +408,7 @@ const S = {
   token:null, rev:-1, before:{}, day:keyOf(new Date()), students:[], studentsReady:false,
   settings:{slots:DEFAULT_SLOTS, early:20},
   checks:{}, dayReady:false,
-  tab:'check', filter:'all', edit:false, nick:'', streaks:[], notices:[], mon:null, monDays:{}, monReady:false, monOrder:'name', calM:null, q:''
+  tab:'check', filter:'all', edit:false, nick:'', streaks:[], notices:[], mon:null, monDays:{}, monReady:false, monOrder:'name', monFrom:0, calM:null, q:''
 };
 
 /* ---------- server ---------- */
@@ -910,10 +909,15 @@ function renderMonth(){
     groups = [...by.keys()].sort((a,b) => (a ?? 99) - (b ?? 99)).map(g => ({name:gradeName(g), kids:by.get(g)}));
   }
   const classDays = days.filter(d => d.cls).length;
-  let head = `<tr><th class="who">이름</th>${days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.d}<small>${d.now?'오늘':WD[d.dt.getDay()]}</small></th>`).join('')}<th class="sum">출석</th><th class="sum">결석</th></tr>`;
+  // Only the columns that fit are drawn, so there is nothing to slide sideways (iOS put a hidden-overflow table back to day 1).
+  const total = nd + 2, fit = monFit(), nowAt = days.findIndex(d => d.now);
+  if (S.monJump){ S.monFrom = nowAt < 0 ? 0 : nowAt - fit + 1; S.monJump = false; }
+  S.monFrom = Math.max(0, Math.min(S.monFrom, total - fit));
+  const cut = a => a.slice(S.monFrom, S.monFrom + fit).join('');
+  let head = `<tr><th class="who">이름</th>${cut([...days.map(d => `<th class="${d.dt.getDay()?'':'sun'}${d.now?' now':''}">${d.d}<small>${d.now?'오늘':WD[d.dt.getDay()]}</small></th>`), '<th class="sum">출석</th>', '<th class="sum">결석</th>'])}</tr>`;
   let body = '', tsv = [[...(order === 'grade' ? ['학년'] : []), '이름', ...days.map(d => `${d.d}(${WD[d.dt.getDay()]})`), '출석', '결석'].join('\t')];
   groups.filter(g => g.kids.length).forEach(g => {
-    if (g.name) body += `<tr class="grp"><td class="who">${esc(g.name)}${order === 'grade' ? ` ${g.kids.length}명` : ''}</td><td colspan="${nd+2}"></td></tr>`;
+    if (g.name) body += `<tr class="grp"><td colspan="${Math.min(fit, total)+1}">${esc(g.name)}${order === 'grade' ? ` ${g.kids.length}명` : ''}</td></tr>`;
     g.kids.forEach(kd => {
       let p = 0, x = 0; const cells = [], tc = [];
       days.forEach(d => {
@@ -923,44 +927,23 @@ function renderMonth(){
         else if (d.key <= todayKey && isOff(kd, d.key)){ cells.push(`<td class="f${d.now?' now':d.cls?'':' off'}" title="고정결석">고</td>`); tc.push('고'); }
         else { cells.push(`<td class="${d.now?'now':d.cls?'':'off'}"></td>`); tc.push(''); }
       });
-      body += `<tr><td class="who">${esc(kd.name)}</td>${cells.join('')}<td class="sum">${p}</td><td class="sum">${x||''}</td></tr>`;
+      body += `<tr><td class="who">${esc(kd.name)}</td>${cut([...cells, `<td class="sum">${p}</td>`, `<td class="sum">${x||''}</td>`])}</tr>`;
       tsv.push([...(order === 'grade' ? [g.name] : []), kd.name, ...tc, p, x].join('\t'));
     });
   });
-  if (!S.students.length) body = `<tr><td class="who" colspan="${nd+3}">등록된 원생이 없습니다</td></tr>`;
-  $('monWrap').innerHTML = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
-  if (S.monJump){
-    // today sits far to the right on a phone: open the table with it in view
-    S.monJump = false; monToday();
-  }
-  monButtons();
+  if (!S.students.length) body = `<tr><td class="who" colspan="${fit+1}">등록된 원생이 없습니다</td></tr>`;
+  const w = $('monWrap'), html = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  if (w._html !== html || !w.querySelector('.mt')){ const top = w.scrollTop; w.innerHTML = w._html = html; w.scrollTop = top; }
+  $('monNav').hidden = fit >= total; $('monT').hidden = nowAt < 0;
+  $('monL').disabled = S.monFrom <= 0; $('monR').disabled = S.monFrom >= total - fit;
   $('monText').value = `${y}년 ${m+1}월 출석 (수업한 날 ${classDays}일)\n` + tsv.join('\n');
 }
-// The table only scrolls up and down by touch; these buttons move it sideways a screenful at a time.
-const monCols = () => { const w = $('monWrap'), o = w.scrollLeft - w.getBoundingClientRect().left; return [...w.querySelectorAll('thead th:not(.who)')].map(t => { const r = t.getBoundingClientRect(); return {l:r.left + o, r:r.right + o, now:t.classList.contains('now')}; }); };
-function monButtons(){
-  const w = $('monWrap'), max = w.scrollWidth - w.clientWidth;
-  $('monNav').hidden = max <= 1; $('monT').hidden = !w.querySelector('th.now');
-  $('monL').disabled = w.scrollLeft <= 1; $('monR').disabled = w.scrollLeft >= max - 1;
-}
-function monToday(){
-  const w = $('monWrap'), c = monCols().find(c => c.now);
-  w.scrollLeft = c ? c.r - w.clientWidth : 0; monButtons();
-}
-function monShift(dir){
-  const w = $('monWrap'), who = w.querySelector('thead .who')?.getBoundingClientRect().width || 0, left = w.scrollLeft, cols = monCols();
-  if (dir > 0){ const c = cols.find(c => c.r > left + w.clientWidth + 1); if (c) w.scrollLeft = c.l - who; }
-  else {
-    const h = cols.filter(c => c.l - who < left - 1).pop(); if (!h) return;
-    const c = cols.find(c => c.l - who >= h.r - w.clientWidth - 1);
-    w.scrollLeft = c ? c.l - who : 0;
-  }
-  monButtons();
-}
-$('monL').addEventListener('click', () => monShift(-1));
-$('monR').addEventListener('click', () => monShift(1));
-$('monT').addEventListener('click', monToday);
-addEventListener('resize', () => { if (S.tab === 'month') monButtons(); });
+const monFit = () => Math.max(3, Math.floor(($('monWrap').clientWidth - 96) / 29));
+const monGo = n => { S.monFrom += n; renderMonth(); };
+$('monL').addEventListener('click', () => monGo(-monFit()));
+$('monR').addEventListener('click', () => monGo(monFit()));
+$('monT').addEventListener('click', () => { S.monJump = true; renderMonth(); });
+addEventListener('resize', () => { if (S.token && S.tab === 'month') renderMonth(); });
 $('monPrev').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m-1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
 $('monNext').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m+1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
 document.querySelectorAll('[data-order]').forEach(b => b.addEventListener('click', () => {
