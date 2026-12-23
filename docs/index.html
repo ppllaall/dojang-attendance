@@ -50,8 +50,10 @@ h1{margin:0;font:400 clamp(28px,5vw,40px)/1.05 var(--display);letter-spacing:.01
 .slotsum span{flex:none}
 .slotsum span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
-nav{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
-nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--on-navy-2);padding:10px 14px 9px;font-weight:600;font-size:16px;white-space:nowrap}
+nav{display:flex;gap:2px;margin:12px -8px 0;overflow-x:auto;scrollbar-width:none}
+nav button{flex:none;background:none;border:0;border-bottom:3px solid transparent;color:var(--on-navy-2);padding:10px 8px 9px;font-weight:600;font-size:15px;white-space:nowrap}
+nav button i{font-style:normal;font-size:12px;border-radius:999px;padding:1px 6px;margin-left:3px;background:#ffd84d;color:#3a2a00}
+@media(min-width:600px){nav button{padding:10px 14px 9px;font-size:16px}}
 nav button.on{color:var(--on-navy);border-bottom-color:var(--on-navy)}
 
 main{padding:16px var(--gr) 96px var(--gl)}
@@ -121,6 +123,17 @@ table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-n
 .secbtn .chev{margin-left:auto;color:var(--ink-2);font-size:14px;font-weight:600;white-space:nowrap}
 .sechead small{color:var(--ink-3);font-weight:500;font-size:14px}
 .kid.ab{background:var(--red-soft);border-color:var(--red)}
+.note{padding:14px 16px}
+.note .txt{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:17px;font-weight:500}
+.note .meta{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink-3);font-size:13px}
+.note .meta span{flex:1}
+.ticks{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+.ticks li{border-bottom:1px solid var(--line)}
+.tick{display:flex!important;align-items:center;gap:12px;min-height:48px;cursor:pointer;font-size:16px!important}
+.tick input{width:24px;height:24px;flex:none;accent-color:var(--blue)}
+.tick span{flex:1;overflow-wrap:anywhere}
+.tick small{color:var(--ink-3);white-space:nowrap}
+.tick.done span{color:var(--ink-3);text-decoration:line-through}
 .kid.fix{background:var(--surface-2);border-style:dashed;border-color:var(--line-strong)}
 .kid.fix .nm{color:var(--ink-2)}
 .kid.fix .st{color:var(--ink-2);font-weight:600}
@@ -155,6 +168,7 @@ section.panel .hint{color:var(--ink-2);font-size:14px;padding:0 16px 10px;margin
 .roster li{display:flex;align-items:center;gap:8px;padding:6px 16px;border-bottom:1px solid var(--line)}
 .roster li:last-child{border-bottom:0}
 .roster .input{flex:1;min-height:40px}
+textarea{font-family:var(--font)}
 textarea.input{min-height:110px;resize:vertical}
 
 .backdrop{position:fixed;inset:0;background:#0e1320a0;display:flex;align-items:flex-end;justify-content:center;z-index:40;padding:24px 0 0}
@@ -205,6 +219,7 @@ textarea.input{min-height:110px;resize:vertical}
   <div class="summary"><span><b id="cntIn" class="num">0</b>명 출석</span><span id="cntAb"></span><span id="cntOut"></span><span id="cntAll"></span><span class="slotsum" id="slotsum"></span></div>
   <nav>
    <button data-tab="check" class="on">출석 체크</button>
+   <button data-tab="note">공지사항</button>
    <button data-tab="month">월별 출석표</button>
    <button data-tab="bday">생일</button>
    <button data-tab="setup">설정</button>
@@ -228,6 +243,11 @@ textarea.input{min-height:110px;resize:vertical}
   </div>
   <div id="editNote" class="banner" hidden>지금은 원생을 누르면 결석이나 도착 시각을 직접 적는 창이 열립니다. 다 적었으면 위의 ‘결석·시간 적기’를 다시 눌러 끄세요.</div>
   <div id="grid"></div>
+ </div>
+
+ <div id="tab-note" hidden>
+  <div class="tools"><button id="noteNew" class="btn primary">공지 쓰기</button></div>
+  <div id="noteList"></div>
  </div>
 
  <div id="tab-month" hidden>
@@ -349,10 +369,19 @@ textarea.input{min-height:110px;resize:vertical}
   <div class="foot"><div class="r"><button id="pickNo" class="btn">취소</button></div></div>
  </div>
 </div>
+<div id="noteWrap" class="backdrop" hidden>
+ <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="noteTitle">
+  <h3 id="noteTitle" style="font-size:24px"></h3>
+  <div><label for="noteBody">공지 내용</label><textarea id="noteBody" class="input" maxlength="2000" placeholder="예) 토요일 심사 준비"></textarea></div>
+  <div><label for="noteItems">체크리스트 (선택, 한 줄에 하나씩)</label><textarea id="noteItems" class="input" placeholder="매트 닦기&#10;문 잠그기"></textarea></div>
+  <label class="tick" style="color:var(--ink);margin:0"><input id="noteDaily" type="checkbox"><span>체크리스트를 매일 새로 시작</span></label>
+  <div class="foot"><div class="r"><button id="noteNo" class="btn">취소</button><button id="noteSave" class="btn primary">저장</button></div></div>
+ </div>
+</div>
 <div id="delWrap" class="backdrop" hidden>
  <div class="sheet" role="dialog" aria-modal="true">
   <h3 id="delTitle" style="font-size:24px"></h3>
-  <p style="margin:0;color:var(--ink-2)">명단에서 빼도 지난 출석 기록은 남습니다.</p>
+  <p id="delNote" style="margin:0;color:var(--ink-2)">명단에서 빼도 지난 출석 기록은 남습니다.</p>
   <div class="foot"><div class="r"><button id="delNo" class="btn">취소</button><button id="delYes" class="btn primary" style="background:var(--red);border-color:var(--red)">빼기</button></div></div>
  </div>
 </div>
@@ -376,7 +405,7 @@ const S = {
   token:null, rev:-1, before:{}, day:keyOf(new Date()), students:[], studentsReady:false,
   settings:{slots:DEFAULT_SLOTS, early:20},
   checks:{}, dayReady:false,
-  tab:'check', filter:'all', edit:false, nick:'', streaks:[], mon:null, monDays:{}, monReady:false, monOrder:'name', calM:null, q:''
+  tab:'check', filter:'all', edit:false, nick:'', streaks:[], notices:[], mon:null, monDays:{}, monReady:false, monOrder:'name', calM:null, q:''
 };
 
 /* ---------- server ---------- */
@@ -473,7 +502,7 @@ function renderBdays(){
     sortedKids().filter(k => k.birth === md).forEach(k => up.push({k, d, i}));
   }
   const todayN = up.filter(u => !u.i).length;
-  document.querySelector('nav button[data-tab="bday"]').textContent = todayN ? `생일 (오늘 ${todayN})` : '생일';
+  document.querySelector('nav button[data-tab="bday"]').innerHTML = todayN ? `생일<i aria-label="오늘 ${todayN}명">${todayN}</i>` : '생일';
   if (S.tab !== 'bday') return;
   $('bdayUp').innerHTML = up.length ? up.map(u => `<li><span class="n">${esc(u.k.name)}</span><span class="small num">${u.d.getMonth()+1}월 ${u.d.getDate()}일 (${WD[u.d.getDay()]})</span><span class="dday${u.i?'':' today'}">${u.i ? (u.i===1?'내일':`D-${u.i}`) : '오늘'}</span></li>`).join('')
     : `<li><span class="n" style="color:var(--ink-2);font-weight:500">30일 안에 생일인 원생이 없습니다${S.students.some(k=>k.birth)?'':'. 아래에서 생일을 적어 주세요'}.</span></li>`;
@@ -588,6 +617,7 @@ function render(){
   if (S.tab==='check') renderGrid();
   if (S.tab==='setup') renderSetup();
   if (S.tab==='month') renderMonth();
+  renderNotes();
   if (S.tab==='check') renderStreaks();
 }
 
@@ -715,7 +745,7 @@ $('grid').addEventListener('click', e => {
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => {
   S.tab = b.dataset.tab; S.monJump = true;
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x===b));
-  ['check','month','bday','setup'].forEach(t => $('tab-'+t).hidden = t !== S.tab);
+  ['check','note','month','bday','setup'].forEach(t => $('tab-'+t).hidden = t !== S.tab);
   try { localStorage.setItem('att.tab', S.tab); } catch {}
   render();
 }));
@@ -807,16 +837,17 @@ $('bdayList').addEventListener('change', e => {
   queue(async () => { await call('att_student_update', {p_id:id, p_patch:{birth}}); toast(`${kid.name} 생일 ${birth ? showBirth(birth) : '지움'}`); });
 });
 $('roster').addEventListener('focusout', () => setTimeout(renderSetup, 800));
-let delId = null;
+let delId = null, delFn = null;
 $('roster').addEventListener('click', e => {
   const b = e.target.closest('[data-delkid]'); if (!b) return;
   delId = b.dataset.delkid; const kid = S.students.find(s=>s.id===delId);
-  $('delTitle').textContent = `${kid?.name||''} 원생을 명단에서 뺄까요?`; $('delWrap').hidden = false; $('delNo').focus();
+  $('delTitle').textContent = `${kid?.name||''} 원생을 명단에서 뺄까요?`; $('delNote').textContent = '명단에서 빼도 지난 출석 기록은 남습니다.'; $('delYes').textContent = '빼기'; delFn = null; $('delWrap').hidden = false; $('delNo').focus();
 });
 $('delNo').addEventListener('click', () => { $('delWrap').hidden = true; });
 $('delWrap').addEventListener('click', e => { if (e.target === $('delWrap')) $('delWrap').hidden = true; });
 $('delYes').addEventListener('click', () => {
   const id = delId; $('delWrap').hidden = true;
+  if (delFn) return delFn();
   const kid = S.students.find(s=>s.id===id);
   queue(async () => { await call('att_student_delete', {p_id:id}); toast(`${kid?.name||''} 뺐습니다`); });
 });
@@ -883,6 +914,52 @@ $('monCopy').addEventListener('click', async () => {
   catch { document.querySelector('#tab-month details').open = true; $('monText').select(); toast('아래 글을 선택해 복사하세요'); }
 });
 
+/* ---------- notices ---------- */
+let noteId = null;
+const unread = () => { const seen = Number(store.get('att.seen')) || 0; return S.notices.filter(n => n.at > seen && n.by !== S.nick).length; };
+function renderNotes(){
+  if (S.tab === 'note' && S.notices.length) store.set('att.seen', Math.max(Number(store.get('att.seen')) || 0, ...S.notices.map(n => n.at)));
+  const u = unread();
+  document.querySelector('nav button[data-tab="note"]').innerHTML = u ? `공지사항<i aria-label="새 글 ${u}개">${u}</i>` : '공지사항';
+  if (S.tab !== 'note') return;
+  $('noteList').innerHTML = S.notices.map(n => `<section class="panel note"><p class="txt">${esc(n.body)}</p>${n.items.length ? `<ul class="ticks">${n.items.map(i => `<li><label class="tick${i.done?' done':''}"><input type="checkbox" data-item="${esc(i.id)}"${i.done?' checked':''}><span>${esc(i.label)}</span>${i.done?`<small>${esc(i.by||'')} ${fmtAt(i.at)}</small>`:''}</label></li>`).join('')}</ul>` : ''}<div class="meta"><span>${esc(n.by||'')} · ${fmtAt(n.at)}${n.items.length ? ` · ${n.items.filter(i=>i.done).length}/${n.items.length}${n.daily?' · 매일 새로':''}` : ''}</span><button class="btn sm" data-edit="${esc(n.id)}">고치기</button><button class="btn sm danger" data-delnote="${esc(n.id)}">지우기</button></div></section>`).join('')
+    || `<div class="empty"><strong>아직 공지가 없습니다</strong>‘공지 쓰기’를 누르면 모든 직원에게 보입니다.</div>`;
+}
+function openNote(n){
+  noteId = n ? n.id : null;
+  $('noteTitle').textContent = n ? '공지 고치기' : '공지 쓰기';
+  $('noteBody').value = n ? n.body : ''; $('noteItems').value = n ? n.items.map(i => i.label).join('\n') : ''; $('noteDaily').checked = !!n?.daily;
+  $('noteWrap').hidden = false; $('noteBody').focus();
+}
+$('noteNew').addEventListener('click', () => openNote(null));
+$('noteNo').addEventListener('click', () => { $('noteWrap').hidden = true; });
+$('noteSave').addEventListener('click', async () => {
+  const body = $('noteBody').value.trim(), items = $('noteItems').value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (!body){ $('noteBody').focus(); toast('공지 내용을 적어 주세요', true); return; }
+  if (items.length > 50){ toast('체크리스트는 50개까지 넣을 수 있습니다', true); return; }
+  // the sheet stays open until the server has it, so a lost connection does not lose the text
+  $('noteSave').disabled = true;
+  await queue(async () => { await call('att_notice_save', {p_id:noteId, p_body:body, p_items:items, p_daily:$('noteDaily').checked}); $('noteWrap').hidden = true; toast('공지를 저장했습니다'); });
+  $('noteSave').disabled = false;
+});
+$('noteList').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-delnote]');
+  if (ed) openNote(S.notices.find(n => n.id === ed.dataset.edit));
+  if (del){
+    const id = del.dataset.delnote;
+    $('delTitle').textContent = '이 공지를 지울까요?'; $('delNote').textContent = '체크리스트도 함께 지워지고 되돌릴 수 없습니다.'; $('delYes').textContent = '지우기';
+    delFn = () => queue(async () => { await call('att_notice_delete', {p_id:id}); toast('공지를 지웠습니다'); });
+    $('delWrap').hidden = false; $('delNo').focus();
+  }
+});
+$('noteList').addEventListener('change', e => {
+  const id = e.target.dataset.item; if (!id) return;
+  const it = S.notices.flatMap(n => n.items).find(i => i.id === id); if (!it) return;
+  const was = {...it}, on = e.target.checked;
+  Object.assign(it, {done:on, by:S.nick, at:Date.now()}); renderNotes();
+  queue(async () => { try { await call('att_notice_check', {p_item:id, p_on:on}); } catch(err){ Object.assign(it, was); renderNotes(); throw err; } });
+});
+
 /* ---------- birthday calendar nav ---------- */
 const calShift = n => { const d = new Date(S.calM.y, S.calM.m + n, 1); S.calM = {y:d.getFullYear(), m:d.getMonth()}; renderBdays(); };
 $('calPrev').addEventListener('click', () => calShift(-1));
@@ -928,7 +1005,7 @@ async function sync(){
     else if (no === writeNo && !pending){
       if (d.students && pointerDown && S.dayReady) setTimeout(sync, 300);
       else if (d.students){
-        S.students = d.students; S.settings = d.settings; S.checks = d.checks; S.streaks = d.streaks; S.nick = d.nick; S.rev = d.rev;
+        S.students = d.students; S.settings = d.settings; S.checks = d.checks; S.streaks = d.streaks; S.notices = d.notices || []; S.nick = d.nick; S.rev = d.rev;
         S.studentsReady = S.dayReady = true;
         if (document.activeElement !== $('myNick')) $('myNick').value = S.nick;
         render();
@@ -946,15 +1023,15 @@ setInterval(() => { if (!document.hidden && !pending) sync(); }, 4000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 // roll over to the new day at midnight if the page stays open
 let lastToday = keyOf(new Date());
-setInterval(() => { const k = keyOf(new Date()); if (k !== lastToday){ const wasToday = S.day === lastToday; lastToday = k; if (wasToday) goDay(k); else renderHeader(); } }, 30000);
+setInterval(() => { const k = keyOf(new Date()); if (k !== lastToday){ const wasToday = S.day === lastToday; lastToday = k; if (wasToday) goDay(k); else { renderHeader(); S.rev = -1; sync(); } } }, 30000);
 
 /* ---------- login ---------- */
 function loginMsg(m){ $('loginErr').textContent = m || ''; $('loginErr').hidden = !m; }
 function signedOut(msg){
   S.token = null; store.set('att.token', null);
-  Object.assign(S, {students:[], checks:{}, before:{}, streaks:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
-  closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('toast').hidden = true;
-  $('grid').innerHTML = $('monWrap').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
+  Object.assign(S, {students:[], checks:{}, before:{}, streaks:[], notices:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
+  closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('noteWrap').hidden = $('toast').hidden = true;
+  $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
   $('monText').value = '';
   $('app').hidden = true; $('login').hidden = false; $('loginNick').value = store.get('att.nick') || ''; $('loginPw').value = ''; loginMsg(msg);
 }
