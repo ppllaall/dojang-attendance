@@ -91,7 +91,9 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .cal .dn{font-size:13px;font-weight:700;color:var(--ink-2)}
 .cal .bk{background:#ffd84d;color:#3a2a00;border-radius:5px;padding:1px 5px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:560px){.cal .day{min-height:56px;padding:3px}.cal .bk{font-size:11px;padding:0 3px}}
-.tablewrap{overflow:auto;max-height:75vh}
+.tablewrap{overflow:hidden auto;touch-action:pan-y;overscroll-behavior-x:none;max-height:75vh}
+.monnav{display:flex;gap:8px;margin-bottom:8px}
+.monnav .btn{flex:1;padding:8px 6px}
 table.mt{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
 .mt th,.mt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;padding:0;min-width:28px;height:32px;white-space:nowrap}
 .mt thead th{position:sticky;top:0;background:var(--surface-2);z-index:2;font-weight:600;color:var(--ink-2);height:40px;line-height:1.1}
@@ -259,6 +261,7 @@ textarea.input{min-height:110px;resize:vertical}
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
   <p class="small" style="margin:0 0 8px">칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
+  <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">오늘</button><button id="monR" class="btn">뒤 날짜 ▶</button></div>
   <div id="monWrap" class="panel tablewrap"></div>
   <details style="margin-top:8px"><summary class="small" style="cursor:pointer;padding:8px 0">복사가 안 될 때: 아래 글을 길게 눌러 선택하세요</summary><textarea id="monText" class="copybox" readonly></textarea></details>
  </div>
@@ -925,11 +928,36 @@ function renderMonth(){
   $('monWrap').innerHTML = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
   if (S.monJump){
     // today sits far to the right on a phone: open the table with it in view
-    const w = $('monWrap'), th = w.querySelector('th.now');
-    S.monJump = false; w.scrollLeft = th ? th.offsetLeft + th.offsetWidth - w.clientWidth + 8 : 0;
+    S.monJump = false; monToday();
   }
+  monButtons();
   $('monText').value = `${y}년 ${m+1}월 출석 (수업한 날 ${classDays}일)\n` + tsv.join('\n');
 }
+// The table only scrolls up and down by touch; these buttons move it sideways a screenful at a time.
+const monCols = () => { const w = $('monWrap'), o = w.scrollLeft - w.getBoundingClientRect().left; return [...w.querySelectorAll('thead th:not(.who)')].map(t => { const r = t.getBoundingClientRect(); return {l:r.left + o, r:r.right + o, now:t.classList.contains('now')}; }); };
+function monButtons(){
+  const w = $('monWrap'), max = w.scrollWidth - w.clientWidth;
+  $('monNav').hidden = max <= 1; $('monT').hidden = !w.querySelector('th.now');
+  $('monL').disabled = w.scrollLeft <= 1; $('monR').disabled = w.scrollLeft >= max - 1;
+}
+function monToday(){
+  const w = $('monWrap'), c = monCols().find(c => c.now);
+  w.scrollLeft = c ? c.r - w.clientWidth : 0; monButtons();
+}
+function monShift(dir){
+  const w = $('monWrap'), who = w.querySelector('thead .who')?.getBoundingClientRect().width || 0, left = w.scrollLeft, cols = monCols();
+  if (dir > 0){ const c = cols.find(c => c.r > left + w.clientWidth + 1); if (c) w.scrollLeft = c.l - who; }
+  else {
+    const h = cols.filter(c => c.l - who < left - 1).pop(); if (!h) return;
+    const c = cols.find(c => c.l - who >= h.r - w.clientWidth - 1);
+    w.scrollLeft = c ? c.l - who : 0;
+  }
+  monButtons();
+}
+$('monL').addEventListener('click', () => monShift(-1));
+$('monR').addEventListener('click', () => monShift(1));
+$('monT').addEventListener('click', monToday);
+addEventListener('resize', () => { if (S.tab === 'month') monButtons(); });
 $('monPrev').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m-1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
 $('monNext').addEventListener('click', () => { const d = new Date(S.mon.y, S.mon.m+1, 1); S.mon = {y:d.getFullYear(), m:d.getMonth()}; subMonth(); renderMonth(); });
 document.querySelectorAll('[data-order]').forEach(b => b.addEventListener('click', () => {
