@@ -812,12 +812,15 @@ $('saveSlots').addEventListener('click', async () => {
   await queue(async () => { await call('att_settings', {p_slots:slots, p_early:early}); toast('시간대를 저장했습니다'); });
   render();
 });
+// "김미론2 3-15" is the name 김미론2 with a birthday; a number on its own stays part of the name
+function readKid(line){
+  const t = String(line).replace(/[\t,]+/g,' ').trim().replace(/\s+/g,' ');
+  const m = t.match(/^(.*?\D.*?) (\d[\d.\/\- ]*)$/) || t.match(/^(\D+)(\d{8}|\d{4}|\d+[.\/-]\d+(?:[.\/-]\d+)?)$/);
+  const birth = m && normBirth(m[2]);
+  return birth ? {name:m[1].trim(), birth, year:yearOf(m[2])} : {name:t, birth:'', year:null};
+}
 async function addKids(names){
-  const rows = names.map(line => {
-    const name = String(line).replace(/[0-9.\/\-]+/g,' ').replace(/[\t,]+/g,' ').trim().replace(/\s+/g,' ');
-    const digits = String(line).match(/[0-9][0-9.\/\-\s]*[0-9]/);
-    return {name, birth: digits ? (normBirth(digits[0]) || '') : '', year: digits ? yearOf(digits[0]) : null};
-  }).filter(r => r.name);
+  const rows = names.map(readKid).filter(r => r.name);
   names = rows.map(r => r.name);
   if (!names.length) return;
   if (!S.studentsReady){ toast('명단을 아직 불러오는 중입니다', true); return; }
