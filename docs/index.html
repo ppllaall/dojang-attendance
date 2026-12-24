@@ -72,7 +72,10 @@ main{padding:16px var(--gr) 96px var(--gl)}
 
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
 .kid{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;min-height:92px;padding:12px 12px 10px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);text-align:left;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.kid{-webkit-touch-callout:none}
 .kid:active{transform:scale(.98)}
+#pickBtns.all{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#pickBtns .btn[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
 .kid .nm{font-size:20px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
 .kid .who1{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px}
 .kid .no{font-size:14px;font-weight:500;color:var(--ink-3)}
@@ -382,7 +385,7 @@ textarea.input{min-height:110px;resize:vertical}
  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
   <h3 id="pickTitle" style="font-size:24px"></h3>
   <div id="pickBtns" class="row2"></div>
-  <p class="small" style="margin:0">한 번 고르면 다음부터는 같은 수업으로 바로 기록됩니다.</p>
+  <p id="pickNote" class="small" style="margin:0">한 번 고르면 다음부터는 같은 수업으로 바로 기록됩니다.</p>
   <div class="foot"><div class="r"><button id="pickNo" class="btn">취소</button></div></div>
  </div>
 </div>
@@ -742,11 +745,47 @@ function setLocal(id, val){ S.before[id] = S.checks[id]; S.checks = {...S.checks
 function checkIn(kid){
   const t = nowHM(), slot = slotFor(t, kid);
   if (slot || !slotsAt(t).length) return putIn(kid, t, slot);
-  $('pickTitle').textContent = `${kid.name}, 어느 수업인가요?`;
+  $('pickTitle').textContent = `${kid.name}, 어느 수업인가요?`; $('pickNote').textContent = '한 번 고르면 다음부터는 같은 수업으로 바로 기록됩니다.'; $('pickBtns').classList.remove('all');
   $('pickBtns').innerHTML = slotsAt(t).map(n => `<button class="btn" data-pick="${esc(n)}" style="flex:1;min-height:64px;font-size:20px;color:#fff;border:0;background:${slotColor(n)}">${esc(n)}</button>`).join('');
   $('pickBtns').onclick = e => { const b = e.target.closest('[data-pick]'); if (!b) return; $('pickWrap').hidden = true; putIn(kid, t, b.dataset.pick); };
   $('pickWrap').hidden = false;
 }
+/* ---------- long press: record the class by hand ---------- */
+// A record keeps its arrival time, unless that is just the start time filled in here. Otherwise it gets the time now when that class is on, otherwise the class's start time.
+function pickClass(id){
+  const kid = kidOf(id); if (!kid) return;
+  if (!S.dayReady) return toast('기록을 아직 불러오는 중입니다', true);
+  const startOf = n => slotsSorted().find(s => s.name === n)?.start, realTime = c => c && c.t !== startOf(c.slot);
+  const day = S.day, d = parseKey(day), isToday = day === keyOf(new Date()), cur = checkOf(id);
+  $('pickTitle').textContent = `${kid.name}, ${isToday ? '오늘' : `${d.getMonth()+1}월 ${d.getDate()}일`} 몇 부에 왔나요?`;
+  $('pickNote').textContent = cur ? `지금 기록: ${cur.t} ${cur.slot || '부 미정'}. ${realTime(cur) ? '부만 바뀌고 도착 시각은 그대로입니다.' : '부를 바꾸면 도착 시각도 그 부에 맞게 바뀝니다.'}` : '고르면 바로 출석으로 기록됩니다. 지금 하는 수업이 아니면 도착 시각은 그 부의 시작 시각으로 적힙니다.';
+  $('pickBtns').classList.add('all');
+  $('pickBtns').innerHTML = slotsSorted().map(s => `<button class="btn" data-pick="${esc(s.name)}" aria-pressed="${cur?.slot === s.name}" style="min-height:64px;padding:6px 4px;font-size:18px;line-height:1.25;color:#fff;border:0;background:${slotColor(s.name)}">${esc(s.name)}<br><span class="num" style="font-size:13px;font-weight:500">${esc(s.start)}</span></button>`).join('');
+  $('pickBtns').onclick = e => {
+    const b = e.target.closest('[data-pick]'); if (!b) return;
+    $('pickWrap').hidden = true;
+    if (day !== S.day) return;
+    const slot = b.dataset.pick, now = nowHM(), old = checkOf(id);
+    if (old?.slot === slot) return;
+    const t = realTime(old) ? old.t : isToday && slotsAt(now).includes(slot) ? now : startOf(slot);
+    putIn(kid, t, slot); toast(`${kid.name} ${t} · ${slot} 저장`);
+  };
+  $('pickWrap').hidden = false;
+}
+let holdTimer = null, holdAt = null, held = false;
+const holdStop = () => { clearTimeout(holdTimer); holdTimer = null; };
+document.addEventListener('pointerdown', () => { held = false; }, true);
+$('grid').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.kid'); holdStop();
+  if (!b || !e.isPrimary || e.button) return;
+  const id = b.dataset.id; holdAt = [e.clientX, e.clientY];
+  holdTimer = setTimeout(() => { holdTimer = null; held = true; navigator.vibrate?.(15); pickClass(id); }, 500);
+});
+addEventListener('pointermove', e => { if (holdTimer && Math.hypot(e.clientX - holdAt[0], e.clientY - holdAt[1]) > 10) holdStop(); }, true);
+for (const ev of ['pointerup','pointercancel','scroll','blur']) addEventListener(ev, holdStop, true);
+// the click that ends a long press must not check anybody in or close the window
+document.addEventListener('click', e => { if (held){ held = false; e.preventDefault(); e.stopPropagation(); } }, true);
+$('grid').addEventListener('contextmenu', e => { if (e.target.closest('.kid')) e.preventDefault(); });
 $('pickNo').addEventListener('click', () => { $('pickWrap').hidden = true; });
 $('pickWrap').addEventListener('click', e => { if (e.target === $('pickWrap')) $('pickWrap').hidden = true; });
 function putIn(kid, t, slot){
