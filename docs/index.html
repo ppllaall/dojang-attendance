@@ -317,6 +317,12 @@ textarea.input{min-height:110px;resize:vertical}
    <ul id="offList" class="roster" style="max-height:60vh;overflow:auto"></ul>
   </section>
   <section class="panel">
+   <h2>출석번호 <span id="noCnt" class="small"></span></h2>
+   <p class="hint">번호를 적고 다른 곳을 누르면 바로 저장됩니다. 번호가 없는 원생이 맨 위에 나옵니다.</p>
+   <div class="pad" style="padding-top:0"><input id="noSearch" class="input" type="search" placeholder="이름·번호 찾기" aria-label="출석번호 원생 찾기" autocomplete="off"></div>
+   <ul id="noList" class="roster" style="max-height:60vh;overflow:auto"></ul>
+  </section>
+  <section class="panel">
    <h2>원생 명단 <span id="rosterCnt" class="small"></span></h2>
    <p class="hint">이름과 보통 오는 부를 고치면 바로 저장됩니다. 부를 ‘자동’으로 두면 요일마다 최근에 가장 많이 온 부를 따르고, 그 요일에 온 적이 없으면 마지막으로 온 부를 따릅니다. 괄호 안은 화면에 열어 둔 날의 요일 기준입니다. 여러 명은 한 줄에 한 명씩, 생일은 이름 뒤에 붙여 넣으세요.</p>
    <div class="pad">
@@ -644,8 +650,32 @@ $('offList').addEventListener('click', toggleOff);
 $('sheetOff').addEventListener('click', toggleOff);
 $('offSearch').addEventListener('input', renderOff);
 
+function renderNo(){
+  const missing = S.students.filter(k => !k.no).length;
+  $('noCnt').textContent = missing ? `${missing}명 비어 있음` : '';
+  if (document.activeElement?.dataset?.no) return; // don't rebuild while typing
+  const q = $('noSearch').value.trim();
+  const kids = sortedKids().filter(k => !q || k.name.includes(q) || (k.no||'').includes(q)).sort((a,b) => !!a.no - !!b.no);
+  $('noList').innerHTML = kids.map(k => `<li><span class="n" style="flex:1;font-weight:600">${esc(k.name)}</span><input class="input num" data-no="${esc(k.id)}" value="${esc(k.no)}" placeholder="번호" inputmode="numeric" maxlength="10" autocomplete="off" aria-label="${esc(k.name)} 출석번호" style="flex:0 0 110px"></li>`).join('');
+}
+$('noSearch').addEventListener('input', renderNo);
+$('noList').addEventListener('focusout', () => setTimeout(renderNo, 300));
+$('noList').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.no && !e.isComposing){ e.preventDefault(); const ins = [...$('noList').querySelectorAll('input')], next = ins[ins.indexOf(e.target)+1]; next ? next.focus() : e.target.blur(); } });
+$('noList').addEventListener('change', e => {
+  const kid = kidOf(e.target.dataset.no); if (!kid) return;
+  const no = e.target.value.trim(), was = kid.no || '';
+  if (no === was) return;
+  const bad = /^\d*$/.test(no) ? S.students.find(k => no && k.id !== kid.id && k.no === no) : 'digits';
+  if (bad){ e.target.value = was; toast(bad === 'digits' ? '출석번호는 숫자로만 적어 주세요' : `${no}번은 이미 ${bad.name} 번호입니다`, true); return; }
+  kid.no = no;
+  queue(async () => {
+    try { await call('att_student_update', {p_id:kid.id, p_patch:{no}}); toast(`${kid.name} 출석번호 ${no || '지움'}`); }
+    catch(err){ const k = kidOf(kid.id); if (k) k.no = was; if (e.target.isConnected) e.target.value = was; if (err.code === 'dup_no') return toast(`${no}번은 이미 다른 원생 번호입니다`, true); throw err; }
+  });
+});
+
 function renderSetup(){
-  renderOff();
+  renderOff(); renderNo();
   const ss = S.settings.slots || [];
   if (!document.activeElement?.closest('#slots, #early')){
     $('slots').innerHTML = ss.map((s,i) => `<div class="slotrow" data-i="${i}"><input class="input" id="slotName${i}" value="${esc(s.name)}" placeholder="이름 (예: 1부)" aria-label="시간대 이름"><input class="input num" id="slotStart${i}" type="time" value="${esc(s.start)}" aria-label="시작 시각"><button class="btn sm danger" data-delslot="${i}" aria-label="시간대 지우기">지우기</button></div>`).join('');
@@ -1133,7 +1163,7 @@ function signedOut(msg){
   S.token = null; store.set('att.token', null); store.set('att.hist', null); histTry = 0;
   Object.assign(S, {hist:null, students:[], checks:{}, before:{}, streaks:[], notices:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
   closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('noteWrap').hidden = $('toast').hidden = true;
-  $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
+  $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('noList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
   $('monText').value = '';
   $('app').hidden = true; $('login').hidden = false; $('loginNick').value = store.get('att.nick') || ''; $('loginPw').value = ''; loginMsg(msg);
 }
