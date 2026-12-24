@@ -96,14 +96,19 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .cal .day.today{box-shadow:inset 0 0 0 2px var(--blue)}
 .cal .dn{font-size:13px;font-weight:700;color:var(--ink-2)}
 .cal .bk{background:#ffd84d;color:#3a2a00;border-radius:5px;padding:1px 5px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .bk small{font-size:inherit;font-weight:500}
+.bmoved{font-size:14px;font-weight:500;color:var(--ink-2);white-space:nowrap}
 .cal .bk.real{background:none;border:1px dashed var(--line-strong);color:var(--ink-2);font-weight:500}
-@media(max-width:560px){.cal .day{min-height:56px;padding:3px}.cal .bk{font-size:11px;padding:0 3px}}
-.tablewrap{overflow:hidden auto;touch-action:pan-y;overscroll-behavior-x:none;max-height:75vh}
+@media(max-width:560px){.cal .day{min-height:56px;padding:3px}.cal .bk{font-size:11px;padding:0 3px;white-space:normal;word-break:break-all;line-height:1.35}.cal .bk small{display:block;white-space:nowrap;letter-spacing:-.03em;margin-right:-3px;line-height:1.2;padding-bottom:1px}}
+/* the page itself scrolls; a scroller inside the page got stuck halfway. The date buttons and the heading row stay on top. */
+.tablewrap{overflow:visible;touch-action:pan-y}
+#monNav{position:sticky;top:0;z-index:4;background:var(--bg);padding:max(6px,env(safe-area-inset-top,0px)) 0 6px;margin-bottom:0}
+#monTop{flex:0 0 48px;padding-left:0;padding-right:0}
 .monnav{display:flex;gap:8px;margin-bottom:8px}
 .monnav .btn{flex:1;padding:8px 6px}
 table.mt{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
 .mt th,.mt td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:center;padding:0;height:32px;white-space:nowrap;overflow:hidden}
-.mt thead th{position:sticky;top:0;background:var(--surface-2);z-index:2;font-weight:600;color:var(--ink-2);height:40px;line-height:1.1}
+.mt thead th{position:sticky;top:var(--mh,0px);background:var(--surface-2);z-index:2;font-weight:600;color:var(--ink-2);height:40px;line-height:1.1}
 .mt thead th small{display:block;font-size:11px;font-weight:500;color:var(--ink-3)}
 .mt thead th.sun small{color:var(--red)}
 .mt .who{width:96px;text-align:left;padding:0 4px 0 10px;font-weight:600;text-overflow:ellipsis}
@@ -271,7 +276,7 @@ textarea.input{min-height:110px;resize:vertical}
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
   <p class="small" style="margin:0 0 8px">이름 옆은 오늘 온 수업입니다. 날짜 칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
-  <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">최근 날짜</button><button id="monR" class="btn">뒤 날짜 ▶</button></div>
+  <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">최근 날짜</button><button id="monR" class="btn">뒤 날짜 ▶</button><button id="monTop" class="btn" aria-label="맨 위로">▲</button></div>
   <div id="monWrap" class="panel tablewrap"></div>
   <details style="margin-top:8px"><summary class="small" style="cursor:pointer;padding:8px 0">복사가 안 될 때: 아래 글을 길게 눌러 선택하세요</summary><textarea id="monText" class="copybox" readonly></textarea></details>
  </div>
@@ -579,7 +584,7 @@ function renderBdays(){
   document.querySelector('nav button[data-tab="bday"]').innerHTML = todayN ? `생일<i aria-label="오늘 ${todayN}명">${todayN}</i>` : '생일';
   if (S.tab !== 'bday') return;
   const md = key => `${+key.slice(5,7)}/${+key.slice(8)}(${WD[parseKey(key).getDay()]})`;
-  $('bdayUp').innerHTML = up.length ? up.map(u => `<li><span class="n">${esc(u.k.name)}</span><span class="small num">${u.d.getMonth()+1}월 ${u.d.getDate()}일 (${WD[u.d.getDay()]})${u.b === keyOf(u.d) ? '' : `<br>실제 생일 ${md(u.b)}`}</span><span class="dday${u.i?'':' today'}">${u.i < 0 ? '챙길 날 지남' : u.i ? (u.i===1?'내일':`D-${u.i}`) : '오늘'}</span></li>`).join('')
+  $('bdayUp').innerHTML = up.length ? up.map(u => `<li><span class="n">${esc(u.k.name)}${u.b === keyOf(u.d) ? '' : ` <small class="num bmoved">생일 ${md(u.b)}</small>`}</span><span class="small num">${u.d.getMonth()+1}월 ${u.d.getDate()}일 (${WD[u.d.getDay()]})</span><span class="dday${u.i?'':' today'}">${u.i < 0 ? '챙길 날 지남' : u.i ? (u.i===1?'내일':`D-${u.i}`) : '오늘'}</span></li>`).join('')
     : `<li><span class="n" style="color:var(--ink-2);font-weight:500">30일 안에 생일인 원생이 없습니다${S.students.some(k=>k.birth)?'':'. 아래에서 생일을 적어 주세요'}.</span></li>`;
   if (!S.calM) S.calM = {y: base.getFullYear(), m: base.getMonth()};
   const {y, m} = S.calM, first = new Date(y, m, 1), nd = new Date(y, m+1, 0).getDate();
@@ -592,7 +597,7 @@ function renderBdays(){
   for (let d = 1; d <= nd; d++){
     const dt = new Date(y, m, d);
     const key = keyOf(dt), all = sortedKids(), ks = all.filter(k => bdayOn(k, key)), real = all.filter(k => k.birth && bdayKey(k.birth, y) === key && !ks.includes(k));
-    cells += `<div class="day${dt.getDay() && !isHoliday(key) ? '' : ' sun'}${key===todayKey?' today':''}"><span class="dn">${d}</span>${ks.map(k=>`<span class="bk" title="${esc(k.name)}">${esc(k.name)}</span>`).join('')}${real.map(k=>`<span class="bk real" title="${esc(k.name)} 실제 생일">${esc(k.name)}</span>`).join('')}</div>`;
+    cells += `<div class="day${dt.getDay() && !isHoliday(key) ? '' : ' sun'}${key===todayKey?' today':''}"><span class="dn">${d}</span>${ks.map(k=>{ const b = bdayOn(k, key), moved = b !== key ? `${+b.slice(5,7)}/${+b.slice(8)}` : ''; return `<span class="bk" title="${esc(k.name)}${moved ? ` 실제 생일 ${moved}` : ''}">${esc(k.name)}${moved ? ` <small class="num">${moved}</small>` : ''}</span>`; }).join('')}${real.map(k=>`<span class="bk real" title="${esc(k.name)} 실제 생일">${esc(k.name)}</span>`).join('')}</div>`;
   }
   $('cal').innerHTML = cells;
   const missing = S.students.filter(k => !k.birth).length;
@@ -1062,14 +1067,16 @@ function renderMonth(){
   });
   if (!S.students.length) body = `<tr><td class="who" colspan="${fit+2}">등록된 원생이 없습니다</td></tr>`;
   const w = $('monWrap'), html = `<table class="mt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
-  if (w._html !== html || !w.querySelector('.mt')){ const top = w.scrollTop; w.innerHTML = w._html = html; w.scrollTop = top; }
+  if (w._html !== html || !w.querySelector('.mt'))w.innerHTML = w._html = html;
   $('monNav').hidden = fit >= total; $('monT').hidden = !pin;
+  w.style.setProperty('--mh', `${$('monNav').offsetHeight}px`);
   $('monL').disabled = S.monFrom <= 0; $('monR').disabled = S.monFrom >= total - fit;
   $('monText').value = `${y}년 ${m+1}월 출석 (수업한 날 ${classDays}일)\n` + tsv.join('\n');
 }
 const monHasToday = () => { const d = new Date(); return S.mon?.y === d.getFullYear() && S.mon?.m === d.getMonth(); };
 const monFit = (pin = monHasToday()) => Math.max(3, Math.floor(($('monWrap').clientWidth - 96 - (pin ? 54 : 0)) / 29));
 const monGo = n => { S.monFrom += n; renderMonth(); };
+$('monTop').addEventListener('click', () => scrollTo(0, 0));
 $('monL').addEventListener('click', () => monGo(-monFit()));
 $('monR').addEventListener('click', () => monGo(monFit()));
 $('monT').addEventListener('click', () => { S.monJump = true; renderMonth(); });
