@@ -146,7 +146,7 @@ begin
     'settings', jsonb_build_object('slots', c.slots, 'early', c.early),
     'students', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'no',no,'name',name,'birth',birth,'year',byear,'usual',usual,'off',st.off,'lastSlot',coalesce(l.slot,''))),'[]')
       from dojang.students st left join lateral (select k.slot from dojang.checks k where k.student_id = st.id and k.t <> '' order by k.day desc limit 1) l on true),
-    'notices', dojang.notices_json(v_today),
+    'notices', dojang.notices_json(p_day),
     'checks', coalesce(dojang.checks_json(p_day, p_day)->(p_day::text), '{}'),
     -- 수업한 날(누군가 출석한 날) 기준 3일 이상 연속으로 안 온 원생, 최근 60일
     'streaks', (
@@ -266,6 +266,10 @@ create table if not exists dojang.notice_checks(
   by_name text not null default '',
   at timestamptz not null default now(),
   primary key(item_id, day));
+-- day: 공지가 나오는 날. daily 이면 그날부터 매일 나옵니다.
+alter table dojang.notices add column if not exists day date;
+update dojang.notices set day = (created_at at time zone 'Asia/Seoul')::date where day is null;
+alter table dojang.notices alter column day set default (now() at time zone 'Asia/Seoul')::date, alter column day set not null;
 alter table dojang.notices enable row level security;
 alter table dojang.notice_items enable row level security;
 alter table dojang.notice_checks enable row level security;
@@ -275,20 +279,21 @@ create or replace function dojang.notices_json(p_today date) returns jsonb langu
   select coalesce(jsonb_agg(jsonb_build_object('id',n.id,'body',n.body,'daily',n.daily,'by',n.by_name,'at',(extract(epoch from n.updated_at)*1000)::bigint,
     'items',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'label',i.label,'done',c.item_id is not null,'by',c.by_name,'at',(extract(epoch from c.at)*1000)::bigint) order by i.pos),'[]')
       from dojang.notice_items i left join dojang.notice_checks c on c.item_id = i.id and c.day = case when n.daily then p_today else '1970-01-01'::date end
-      where i.notice_id = n.id)) order by n.created_at desc),'[]') from dojang.notices n $$;
+      where i.notice_id = n.id)) order by n.created_at desc),'[]') from dojang.notices n
+    where n.day = p_today or (n.daily and n.day <= p_today) $$;
 revoke all on function dojang.notices_json(date) from public, anon, authenticated;
 
 -- p_id 가 비어 있으면 새 공지. 할 일은 글이 같으면 체크를 그대로 둡니다.
-create or replace function public.att_notice_save(p_token text, p_id uuid, p_body text, p_items jsonb, p_daily boolean) returns void
+create or replace function public.att_notice_save(p_token text, p_id uuid, p_body text, p_items jsonb, p_daily boolean, p_day date) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_nick text; v_id uuid := p_id; v_body text := trim(coalesce(p_body,''));
 begin
   v_nick := dojang.auth(p_token);
   if jsonb_array_length(p_items) > 50 then raise exception 'too_many'; end if;
   if v_id is null then
-    insert into dojang.notices(body,daily,by_name) values (v_body,p_daily,v_nick) returning id into v_id;
+    insert into dojang.notices(body,daily,by_name,day) values (v_body,p_daily,v_nick,coalesce(p_day,(now() at time zone 'Asia/Seoul')::date)) returning id into v_id;
   else
-    update dojang.notices set body = v_body, daily = p_daily, by_name = v_nick, updated_at = now() where id = v_id;
+    update dojang.notices set body = v_body, daily = p_daily, day = case when p_daily then day else coalesce(p_day,day) end, by_name = v_nick, updated_at = now() where id = v_id;
     if not found then raise exception 'no_notice'; end if;
   end if;
   delete from dojang.notice_items where notice_id = v_id and label not in (select left(trim(x),100) from jsonb_array_elements_text(p_items) x);
@@ -297,6 +302,9 @@ begin
     on conflict (notice_id,label) do update set pos = excluded.pos;
   perform dojang.bump();
 end $$;
+-- 새로 고침 전의 화면이 부르는 옛 모양
+create or replace function public.att_notice_save(p_token text, p_id uuid, p_body text, p_items jsonb, p_daily boolean) returns void
+language sql security definer set search_path = '' as $$ select public.att_notice_save(p_token, p_id, p_body, p_items, p_daily, null::date) $$;
 
 create or replace function public.att_notice_delete(p_token text, p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -319,8 +327,8 @@ begin
   perform dojang.bump();
 end $$;
 
-revoke all on function public.att_notice_save(text,uuid,text,jsonb,boolean), public.att_notice_delete(text,uuid), public.att_notice_check(text,uuid,boolean) from public, anon, authenticated;
-grant execute on function public.att_notice_save(text,uuid,text,jsonb,boolean), public.att_notice_delete(text,uuid), public.att_notice_check(text,uuid,boolean) to anon, authenticated;
+revoke all on function public.att_notice_save(text,uuid,text,jsonb,boolean), public.att_notice_save(text,uuid,text,jsonb,boolean,date), public.att_notice_delete(text,uuid), public.att_notice_check(text,uuid,boolean) from public, anon, authenticated;
+grant execute on function public.att_notice_save(text,uuid,text,jsonb,boolean), public.att_notice_save(text,uuid,text,jsonb,boolean,date), public.att_notice_delete(text,uuid), public.att_notice_check(text,uuid,boolean) to anon, authenticated;
 
 -- ---------- 권한: 내부 함수는 막고 att_* 만 엽니다 ----------
 revoke all on all functions in schema dojang from public, anon, authenticated;
