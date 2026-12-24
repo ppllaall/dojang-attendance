@@ -1234,6 +1234,35 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 let lastToday = keyOf(new Date());
 setInterval(() => { const k = keyOf(new Date()); if (k !== lastToday){ const wasToday = S.day === lastToday; lastToday = k; if (wasToday) goDay(k); else { renderHeader(); S.rev = -1; sync(); } } }, 30000);
 
+/* ---------- new version ---------- */
+// Phones keep an old copy of this page for a while. When the published page differs from the running one, load it as soon as nobody is in the middle of something.
+const running = [...document.querySelectorAll('style, script[type=module]')].map(e => e.textContent);
+let pageText = null, newer = false, verTry = 0;
+async function checkVersion(){
+  if (newer || Date.now() - verTry < 60000) return;
+  verTry = Date.now();
+  try {
+    const res = await fetch(location.pathname, {cache:'reload'}); if (!res.ok) return;
+    const text = (await res.text()).replace(/\r\n?/g, '\n');
+    if (!text.includes('id="monWrap"')) return;
+    newer = pageText !== null && text !== pageText || running.some(x => !text.includes(x));
+    pageText = text;
+    // one try for each version, so a wrong comparison cannot reload for ever
+    if (newer && sessionStorage.getItem('att.ver') === String(text.length)) newer = false;
+    if (newer) reloadIfIdle();
+  } catch(e){ console.error(e); }
+}
+function reloadIfIdle(){
+  const busy = pending || pointerDown || S.edit || document.querySelector('.backdrop:not([hidden])') || document.activeElement?.matches('input, textarea, select') || $('search').value || S.day !== keyOf(new Date());
+  if (!newer || busy) return;
+  try { sessionStorage.setItem('att.ver', String(pageText.length)); } catch { return; }
+  location.reload();
+}
+setInterval(reloadIfIdle, 5000);
+setInterval(() => { if (!document.hidden) checkVersion(); }, 300000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+checkVersion();
+
 /* ---------- login ---------- */
 function loginMsg(m){ $('loginErr').textContent = m || ''; $('loginErr').hidden = !m; }
 function signedOut(msg){
