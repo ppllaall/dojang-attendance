@@ -74,6 +74,9 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .kid{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;min-height:92px;padding:12px 12px 10px;border-radius:var(--r);border:1px solid var(--line);background:var(--surface);text-align:left;-webkit-user-select:none;user-select:none;touch-action:manipulation}
 .kid:active{transform:scale(.98)}
 .kid .nm{font-size:20px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.kid .who1{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 7px}
+.kid .no{font-size:14px;font-weight:500;color:var(--ink-3)}
+.kid.in .no{color:inherit}
 .kid .st{font-size:14px;color:var(--ink-3)}
 .kid.in{background:var(--c,var(--s1));border-color:transparent;color:#fff}
 .kid.in .st{color:#fff;font-weight:600;font-size:15px}
@@ -236,7 +239,7 @@ textarea.input{min-height:110px;resize:vertical}
   <div id="streakNote" class="banner streaks" hidden></div>
   <div id="pastNote" class="banner" hidden>지난 날짜를 보고 있습니다. 원생을 누르면 도착 시각을 직접 적을 수 있습니다.</div>
   <div class="tools">
-   <input id="search" class="input grow" type="search" placeholder="이름 찾기" autocomplete="off">
+   <input id="search" class="input grow" type="search" placeholder="이름·번호 찾기" autocomplete="off">
    <button class="chip on" data-filter="all">전체</button>
    <button class="chip" data-filter="out">안 온 원생</button>
    <button class="chip" data-filter="in">온 원생</button>
@@ -588,15 +591,16 @@ function renderGrid(){
     const a = absentOf(k.id);
     if (S.filter==='out' && (c || a || fixedOf(k))) return false;
     if (S.filter==='ab' && !a && !fixedOf(k)) return false;
-    return !q || (k.name||'').includes(q);
+    return !q || (k.name||'').includes(q) || (k.no||'').includes(q);
   });
   if (!list.length){ g.innerHTML = `<div class="empty">해당하는 원생이 없습니다.</div>`; return; }
   const card = k => {
     const c = checkOf(k.id), a = absentOf(k.id), bd = isBday(k, S.day) ? '<span class="bday">생일</span>' : '';
-    if (c) return `<button class="kid in" data-id="${esc(k.id)}" style="--c:${slotColor(c.slot)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st"><span class="tm">${esc(c.t)}</span>${esc(c.slot||'부 미정')}</span></button>`;
-    if (a) return `<button class="kid ab" data-id="${esc(k.id)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st">결석${a.reason?` · ${esc(a.reason)}`:''}</span></button>`;
-    if (fixedOf(k)) return `<button class="kid fix" data-id="${esc(k.id)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st">고정결석</span></button>`;
-    return `<button class="kid" data-id="${esc(k.id)}">${bd}<span class="nm">${esc(k.name)}</span><span class="st">누르면 출석</span></button>`;
+    const nm = `<span class="who1"><span class="nm">${esc(k.name)}</span>${k.no ? `<span class="no num" aria-label="출석번호 ${esc(k.no)}">${esc(k.no)}</span>` : ''}</span>`;
+    if (c) return `<button class="kid in" data-id="${esc(k.id)}" style="--c:${slotColor(c.slot)}">${bd}${nm}<span class="st"><span class="tm">${esc(c.t)}</span>${esc(c.slot||'부 미정')}</span></button>`;
+    if (a) return `<button class="kid ab" data-id="${esc(k.id)}">${bd}${nm}<span class="st">결석${a.reason?` · ${esc(a.reason)}`:''}</span></button>`;
+    if (fixedOf(k)) return `<button class="kid fix" data-id="${esc(k.id)}">${bd}${nm}<span class="st">고정결석</span></button>`;
+    return `<button class="kid" data-id="${esc(k.id)}">${bd}${nm}<span class="st">누르면 출석</span></button>`;
   };
   // absentees leave their class and gather in one section: marked today first, then fixed days off
   const away = [...list.filter(k => absentOf(k.id)), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
@@ -727,7 +731,7 @@ function openSheet(id){
   const kid = S.students.find(s=>s.id===id) || {id, name:S.checks[id]?.name || ''};
   const c = checkOf(id);
   sheetId = id;
-  $('sheetName').textContent = kid.name;
+  $('sheetName').innerHTML = `${esc(kid.name)}${kid.no ? ` <small class="num" style="font-size:16px;font-weight:500;color:var(--ink-3)">출석번호 ${esc(kid.no)}</small>` : ''}`;
   $('sheetTime').value = c ? c.t : '';
   sheetSlot = c ? c.slot : '';
   const a = absentOf(id);
