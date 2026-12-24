@@ -313,7 +313,7 @@ textarea.input{min-height:110px;resize:vertical}
   </section>
   <section class="panel">
    <h2>원생 명단 <span id="rosterCnt" class="small"></span></h2>
-   <p class="hint">이름과 보통 오는 부를 고치면 바로 저장됩니다. 부를 ‘자동’으로 두면 마지막으로 온 부를 따릅니다. 여러 명은 한 줄에 한 명씩, 생일은 이름 뒤에 붙여 넣으세요.</p>
+   <p class="hint">이름과 보통 오는 부를 고치면 바로 저장됩니다. 부를 ‘자동’으로 두면 요일마다 최근에 가장 많이 온 부를 따르고, 그 요일에 온 적이 없으면 마지막으로 온 부를 따릅니다. 괄호 안은 화면에 열어 둔 날의 요일 기준입니다. 여러 명은 한 줄에 한 명씩, 생일은 이름 뒤에 붙여 넣으세요.</p>
    <div class="pad">
     <div class="inline">
      <input id="newName" class="input" placeholder="새 원생 이름" autocomplete="off">
@@ -356,6 +356,7 @@ textarea.input{min-height:110px;resize:vertical}
    <label for="sheetReason">못 오는 경우</label>
    <div class="row2"><input id="sheetReason" class="input" placeholder="사유 (선택) 예) 감기, 가족 여행" autocomplete="off" style="flex:1"><button id="sheetAbsent" class="btn danger">결석으로 표시</button></div>
   </div>
+  <p id="sheetUsual" class="small" style="margin:0" hidden></p>
   <div id="sheetOffBox">
    <label>고정결석 (매주 안 오는 요일)</label>
    <div id="sheetOff"></div>
@@ -452,7 +453,7 @@ function slotFor(t, kid){
     const fit = g <= 0 ? kinder : c.filter(n => !kinder.includes(n));
     if (fit.length === 1) return fit[0];
   }
-  return kid && c.includes(usualOf(kid)) ? usualOf(kid) : '';
+  return kid && [expectedSlot(kid), kid.lastSlot].find(n => c.includes(n)) || '';
 }
 const kidOf = id => S.students.find(s => s.id === id);
 function slotColor(name){
@@ -493,6 +494,17 @@ const isOff = (k, key) => offDays(k, key).includes(String(parseKey(key).getDay()
 // fixed absence on the open day, unless something was recorded
 const fixedOf = k => !checkOf(k.id) && !absentOf(k.id) && isOff(k, S.day);
 const usualOf = k => k.usual || k.lastSlot || '';
+// The class a child usually takes on one weekday: the most frequent of the last 4 visits on that weekday, the latest when tied.
+// The open day itself does not count. '' when there is no visit on that weekday yet.
+function weekdaySlot(k, wd){
+  const names = new Set((S.settings.slots || []).map(s => s.name)), n = {};
+  const past = (S.hist?.kids[k.id]?.[wd] || []).filter(([d, slot]) => d !== S.day && names.has(slot)).slice(0, 4).map(x => x[1]);
+  past.forEach(x => n[x] = (n[x] || 0) + 1);
+  return past.reduce((a, b) => (n[b] > (n[a] || 0) ? b : a), '');
+}
+const expectedSlot = k => k.usual || weekdaySlot(k, parseKey(S.day).getDay()) || k.lastSlot || '';
+// section on the open day: where the child really came, otherwise where the child is expected
+const sectionOf = k => k.usual || checkOf(k.id)?.slot || expectedSlot(k);
 const sortedKids = () => [...S.students].sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko'));
 
 /* ---------- render ---------- */
@@ -586,8 +598,8 @@ function renderGrid(){
   };
   // absentees leave their class and gather in one section: marked today first, then fixed days off
   const away = [...list.filter(k => absentOf(k.id)), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
-  const groups = slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:here.filter(k => usualOf(k) === sl.name)}));
-  const rest = here.filter(k => !groups.some(gr => gr.name === usualOf(k)));
+  const groups = slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:here.filter(k => sectionOf(k) === sl.name)}));
+  const rest = here.filter(k => !groups.some(gr => gr.name === sectionOf(k)));
   groups.push({name:'결석', away:true, kids:away});
   if (rest.length) groups.push({name:'보통 오는 부 모름', start:'', kids:rest});
   const shown = groups.filter(gr => gr.kids.length);
@@ -637,7 +649,7 @@ function renderSetup(){
   const focusId = document.activeElement?.dataset?.kid || document.activeElement?.dataset?.usual;
   const existing = new Map([...ul.children].map(li => [li.dataset.id, li]));
   if (focusId && existing.size === kids.length && kids.every(k=>existing.has(k.id))) return; // don't rebuild while typing
-  ul.innerHTML = kids.map(k => `<li data-id="${esc(k.id)}"><input class="input" id="kid-${esc(k.id)}" data-kid="${esc(k.id)}" value="${esc(k.name)}" aria-label="원생 이름"><select class="input" data-usual="${esc(k.id)}" aria-label="보통 오는 부" style="flex:0 0 112px"><option value="">${k.lastSlot?`자동(${esc(k.lastSlot)})`:'자동'}</option>${slotsSorted().map(sl=>`<option value="${esc(sl.name)}"${k.usual===sl.name?' selected':''}>${esc(sl.name)}</option>`).join('')}</select><button class="btn sm danger" data-delkid="${esc(k.id)}">빼기</button></li>`).join('');
+  ul.innerHTML = kids.map(k => `<li data-id="${esc(k.id)}"><input class="input" id="kid-${esc(k.id)}" data-kid="${esc(k.id)}" value="${esc(k.name)}" aria-label="원생 이름"><select class="input" data-usual="${esc(k.id)}" aria-label="보통 오는 부" style="flex:0 0 112px"><option value="">${expectedSlot({...k, usual:''})?`자동(${esc(expectedSlot({...k, usual:''}))})`:'자동'}</option>${slotsSorted().map(sl=>`<option value="${esc(sl.name)}"${k.usual===sl.name?' selected':''}>${esc(sl.name)}</option>`).join('')}</select><button class="btn sm danger" data-delkid="${esc(k.id)}">빼기</button></li>`).join('');
 }
 
 function render(){
@@ -719,6 +731,8 @@ function openSheet(id){
   $('sheetDel').hidden = !c && !a;
   const rec = S.checks[id];
   $('sheetBy').textContent = rec && (rec.t || rec.absent) ? `${rec.absent ? '결석 표시' : '출석'}: ${whoName(rec.by) || '이름 모름'} · ${fmtAt(rec.at)}에 기록` : '';
+  const week = kid.usual ? kid.usual : [1,2,3,4,5,6,0].map(d => [WD[d], weekdaySlot(kid, d)]).filter(x => x[1]).map(x => x.join(' ')).join(' · ');
+  $('sheetUsual').hidden = !week; $('sheetUsual').textContent = `보통 오는 부: ${week}`;
   drawSheetSlots(); drawSheetOff();
   $('sheetWrap').hidden = false;
   setTimeout(()=> $(c ? 'sheetSave' : 'sheetTime').focus(), 0);
@@ -1040,11 +1054,35 @@ function goDay(day){
 let pointerDown = false;
 addEventListener('pointerdown', () => pointerDown = true, true);
 for (const ev of ['pointerup','pointercancel']) addEventListener(ev, () => setTimeout(() => pointerDown = false, 60), true);
+// Past visits by weekday, from this month and the one before. Read once a day and kept on the device (ids and classes only, no names).
+let histTry = 0;
+async function loadHist(){
+  const today = keyOf(new Date()), token = S.token;
+  if (S.hist?.day === today) return;
+  if (!S.hist) try { const h = JSON.parse(store.get('att.hist')); if (h?.kids) S.hist = h; } catch {}
+  if (S.hist?.day === today || Date.now() - histTry < 60000) return;
+  histTry = Date.now();
+  try {
+    const d = parseKey(today), months = [0, 1].map(n => keyOf(new Date(d.getFullYear(), d.getMonth()-n, 1)));
+    const days = Object.assign({}, ...await Promise.all(months.map(m => call('att_month', {p_month:m}))));
+    if (token !== S.token) return;
+    const kids = {};
+    for (const day of Object.keys(days).filter(x => x < today).sort().reverse()){
+      const wd = parseKey(day).getDay();
+      for (const [id, c] of Object.entries(days[day])) if (c.t && c.slot){ const a = (kids[id] ??= {})[wd] ??= []; if (a.length < 5) a.push([day, c.slot]); }
+    }
+    S.hist = {day:today, kids}; S.rev = -1;
+    store.set('att.hist', JSON.stringify(S.hist));
+  } catch(e){ console.error(e); }
+}
 let syncing = false, again = false;
 async function sync(){
   if (!S.token) return;
   if (syncing){ again = true; return; }
   syncing = true; again = false;
+  // the weekday history comes first, so the sections do not reshuffle under a finger; a slow answer does not hold up the list
+  await Promise.race([loadHist(), new Promise(ok => setTimeout(ok, 2500))]);
+  if (!S.token){ syncing = false; return; }
   const day = S.day, no = writeNo, token = S.token;
   try {
     const d = await call('att_state', {p_day:day, p_rev:S.rev});
@@ -1076,8 +1114,8 @@ setInterval(() => { const k = keyOf(new Date()); if (k !== lastToday){ const was
 /* ---------- login ---------- */
 function loginMsg(m){ $('loginErr').textContent = m || ''; $('loginErr').hidden = !m; }
 function signedOut(msg){
-  S.token = null; store.set('att.token', null);
-  Object.assign(S, {students:[], checks:{}, before:{}, streaks:[], notices:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
+  S.token = null; store.set('att.token', null); store.set('att.hist', null); histTry = 0;
+  Object.assign(S, {hist:null, students:[], checks:{}, before:{}, streaks:[], notices:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
   closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('noteWrap').hidden = $('toast').hidden = true;
   $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
   $('monText').value = '';
