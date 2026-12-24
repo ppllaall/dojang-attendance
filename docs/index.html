@@ -96,6 +96,7 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .cal .day.today{box-shadow:inset 0 0 0 2px var(--blue)}
 .cal .dn{font-size:13px;font-weight:700;color:var(--ink-2)}
 .cal .bk{background:#ffd84d;color:#3a2a00;border-radius:5px;padding:1px 5px;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .bk.real{background:none;border:1px dashed var(--line-strong);color:var(--ink-2);font-weight:500}
 @media(max-width:560px){.cal .day{min-height:56px;padding:3px}.cal .bk{font-size:11px;padding:0 3px}}
 .tablewrap{overflow:hidden auto;touch-action:pan-y;overscroll-behavior-x:none;max-height:75vh}
 .monnav{display:flex;gap:8px;margin-bottom:8px}
@@ -278,11 +279,12 @@ textarea.input{min-height:110px;resize:vertical}
  <div id="tab-bday" hidden>
   <section class="panel">
    <h2>다가오는 생일</h2>
-   <p class="hint">오늘부터 30일 안에 생일인 원생입니다.</p>
+   <p class="hint">30일 안에 생일을 챙길 원생입니다. 생일이 주말이나 공휴일이면 그 주의 마지막 평일에 챙깁니다.</p>
    <ul id="bdayUp" class="rows" style="border-top:1px solid var(--line)"></ul>
   </section>
   <section class="panel">
    <div class="calhead"><h2 id="calTitle"></h2><div class="datebar light"><button id="calPrev" aria-label="이전 달">◀</button><button id="calNow" class="today-btn">이번 달</button><button id="calNext" aria-label="다음 달">▶</button></div></div>
+   <p class="hint">노란색은 챙기는 날, 점선은 주말이나 공휴일에 있는 실제 생일입니다.</p>
    <div class="pad" style="padding-top:6px"><div id="cal" class="cal"></div></div>
   </section>
   <section class="panel">
@@ -501,7 +503,30 @@ function gradeOf(k, key){
   return g < -4 ? null : Math.min(g, 13);
 }
 const gradeName = g => g === null ? '학년 모름' : g <= 0 ? `${g+7}세` : g <= 6 ? `초${g}` : g <= 9 ? `중${g-6}` : g <= 12 ? `고${g-9}` : '성인';
-const isBday = (k, day) => k.birth && k.birth === day.slice(5);
+// Public holidays: the fixed ones every year, then lunar, substitute and election days by year. Add a year's line from the official calendar (월력요항).
+const HOL_FIXED = new Set(['01-01','03-01','05-01','05-05','06-06','07-17','08-15','10-03','10-09','12-25']);
+const HOL_YEAR = {
+  2026:'02-16 02-17 02-18 03-02 05-24 05-25 06-03 08-17 09-24 09-25 09-26 10-05',
+  2027:'02-06 02-07 02-08 02-09 05-03 05-13 07-19 08-16 09-14 09-15 09-16 10-04 10-11 12-27',
+  2028:'01-26 01-27 01-28 04-12 05-02 10-02 10-04 10-05'
+};
+const isHoliday = key => HOL_FIXED.has(key.slice(5)) || (HOL_YEAR[key.slice(0,4)] || '').includes(key.slice(5));
+const isWorkday = d => d.getDay() > 0 && d.getDay() < 6 && !isHoliday(keyOf(d));
+// the birthday itself in one year; 2-29 is kept on 2-28 when there is no 29th
+const bdayKey = (birth, y) => birth === '02-29' && new Date(y, 1, 29).getMonth() !== 1 ? `${y}-02-28` : `${y}-${birth}`;
+// The day it is celebrated: a weekend or holiday moves to the last working day of that week (Mon-Sun), or of the week before when there is none.
+const partyMemo = {};
+function partyKey(key){
+  if (partyMemo[key]) return partyMemo[key];
+  let d = parseKey(key);
+  if (!isWorkday(d)){
+    d.setDate(d.getDate() - (d.getDay() + 6) % 7 + 4);
+    while (!isWorkday(d)) d.setDate(d.getDate() - 1);
+  }
+  return partyMemo[key] = keyOf(d);
+}
+// the birthday celebrated on that day, '' when there is none; a New Year birthday can fall in the year before
+const bdayOn = (k, day) => { if (!k.birth) return ''; const y = +day.slice(0,4); return [y, y+1, y-1].map(n => bdayKey(k.birth, n)).find(b => partyKey(b) === day) || ''; };
 // days off as they stood on that date; {f:from, d:weekday digits}
 const offDays = (k, key) => { let d = '', f = ''; for (const e of k.off || []) if (e.f <= key && e.f >= f){ f = e.f; d = e.d; } return d; };
 const isOff = (k, key) => offDays(k, key).includes(String(parseKey(key).getDay()));
@@ -546,16 +571,15 @@ function renderHeader(){
 function renderBdays(){
   // badge on the 생일 tab
   const base = new Date(); base.setHours(0,0,0,0);
-  const up = [];
-  for (let i = 0; i < 30; i++){
-    const d = new Date(base); d.setDate(d.getDate()+i);
-    const md = `${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-    sortedKids().filter(k => k.birth === md).forEach(k => up.push({k, d, i}));
-  }
+  const up = [], today0 = keyOf(base), days = key => Math.round((parseKey(key) - base) / 864e5);
+  // still listed until the birthday itself, when the day to celebrate has already gone by
+  sortedKids().filter(k => k.birth).forEach(k => { for (const y of [base.getFullYear(), base.getFullYear()+1]){ const b = bdayKey(k.birth, y), p = partyKey(b), i = days(p); if (i < 30 && (i >= 0 || b >= today0)) up.push({k, b, d:parseKey(p), i}); } });
+  up.sort((a, b) => a.i - b.i);
   const todayN = up.filter(u => !u.i).length;
   document.querySelector('nav button[data-tab="bday"]').innerHTML = todayN ? `생일<i aria-label="오늘 ${todayN}명">${todayN}</i>` : '생일';
   if (S.tab !== 'bday') return;
-  $('bdayUp').innerHTML = up.length ? up.map(u => `<li><span class="n">${esc(u.k.name)}</span><span class="small num">${u.d.getMonth()+1}월 ${u.d.getDate()}일 (${WD[u.d.getDay()]})</span><span class="dday${u.i?'':' today'}">${u.i ? (u.i===1?'내일':`D-${u.i}`) : '오늘'}</span></li>`).join('')
+  const md = key => `${+key.slice(5,7)}/${+key.slice(8)}(${WD[parseKey(key).getDay()]})`;
+  $('bdayUp').innerHTML = up.length ? up.map(u => `<li><span class="n">${esc(u.k.name)}</span><span class="small num">${u.d.getMonth()+1}월 ${u.d.getDate()}일 (${WD[u.d.getDay()]})${u.b === keyOf(u.d) ? '' : `<br>실제 생일 ${md(u.b)}`}</span><span class="dday${u.i?'':' today'}">${u.i < 0 ? '챙길 날 지남' : u.i ? (u.i===1?'내일':`D-${u.i}`) : '오늘'}</span></li>`).join('')
     : `<li><span class="n" style="color:var(--ink-2);font-weight:500">30일 안에 생일인 원생이 없습니다${S.students.some(k=>k.birth)?'':'. 아래에서 생일을 적어 주세요'}.</span></li>`;
   if (!S.calM) S.calM = {y: base.getFullYear(), m: base.getMonth()};
   const {y, m} = S.calM, first = new Date(y, m, 1), nd = new Date(y, m+1, 0).getDate();
@@ -566,9 +590,9 @@ function renderBdays(){
   let cells = WD.map((w,i) => `<div class="wd${i?'':' sun'}">${w}</div>`).join('');
   for (let i = 0; i < first.getDay(); i++) cells += '<div class="day blank"></div>';
   for (let d = 1; d <= nd; d++){
-    const md = `${pad(m+1)}-${pad(d)}`, dt = new Date(y, m, d);
-    const ks = inMonth.filter(k => k.birth === md).sort((a,b)=>a.name.localeCompare(b.name,'ko'));
-    cells += `<div class="day${dt.getDay()?'':' sun'}${keyOf(dt)===todayKey?' today':''}"><span class="dn">${d}</span>${ks.map(k=>`<span class="bk" title="${esc(k.name)}">${esc(k.name)}</span>`).join('')}</div>`;
+    const dt = new Date(y, m, d);
+    const key = keyOf(dt), all = sortedKids(), ks = all.filter(k => bdayOn(k, key)), real = all.filter(k => k.birth && bdayKey(k.birth, y) === key && !ks.includes(k));
+    cells += `<div class="day${dt.getDay() && !isHoliday(key) ? '' : ' sun'}${key===todayKey?' today':''}"><span class="dn">${d}</span>${ks.map(k=>`<span class="bk" title="${esc(k.name)}">${esc(k.name)}</span>`).join('')}${real.map(k=>`<span class="bk real" title="${esc(k.name)} 실제 생일">${esc(k.name)}</span>`).join('')}</div>`;
   }
   $('cal').innerHTML = cells;
   const missing = S.students.filter(k => !k.birth).length;
@@ -604,7 +628,7 @@ function renderGrid(){
   });
   if (!list.length){ g.innerHTML = `<div class="empty">해당하는 원생이 없습니다.</div>`; return; }
   const card = k => {
-    const c = checkOf(k.id), a = absentOf(k.id), bd = isBday(k, S.day) ? '<span class="bday">생일</span>' : '';
+    const c = checkOf(k.id), a = absentOf(k.id), bk = bdayOn(k, S.day), bd = bk ? `<span class="bday">생일${bk === S.day ? '' : ` ${+bk.slice(5,7)}/${+bk.slice(8)}`}</span>` : '';
     const nm = `<span class="who1"><span class="nm">${esc(k.name)}</span>${k.no ? `<span class="no num" aria-label="출석번호 ${esc(k.no)}">${esc(k.no)}</span>` : ''}</span>`;
     if (c) return `<button class="kid in" data-id="${esc(k.id)}" style="--c:${slotColor(c.slot)}">${bd}${nm}<span class="st"><span class="tm">${esc(c.t)}</span>${esc(c.slot||'부 미정')}</span></button>`;
     if (a) return `<button class="kid ab" data-id="${esc(k.id)}">${bd}${nm}<span class="st">결석${a.reason?` · ${esc(a.reason)}`:''}</span></button>`;
