@@ -34,6 +34,7 @@ button{cursor:pointer}
 :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .num{font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
+button{touch-action:manipulation}
 
 header{background:var(--navy);color:var(--on-navy);padding:max(14px,env(safe-area-inset-top,0px)) var(--gr) 0 var(--gl)}
 .hwrap,.wrap{max-width:1240px;margin:0 auto}
@@ -42,7 +43,7 @@ h1{margin:0;font:400 clamp(28px,5vw,40px)/1.05 var(--display);letter-spacing:.01
 .datebar{display:flex;align-items:center;gap:6px}
 .datebar button{background:var(--navy-2);border:0;border-radius:10px;color:var(--on-navy);min-width:44px;height:44px;padding:0 12px;font-weight:600}
 .datebar .today-btn{font-size:14px}
-.datebar .date{font-weight:700;font-size:18px;padding:0 6px;white-space:nowrap}
+.datebar .date{font-weight:700;font-size:18px;padding:0 6px;white-space:nowrap;min-width:140px}
 .datebar input[type=date]{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 .summary{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;color:var(--on-navy-2);font-size:15px}
 .summary b{color:var(--on-navy);font-size:24px;font-weight:700;margin-right:4px}
@@ -87,7 +88,7 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .calhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 16px 0}
 .calhead h2{padding:0!important}
 .datebar.light button{background:var(--surface-2);color:var(--ink);border:1px solid var(--line)}
-.montitle{font-weight:700;font-size:18px;padding:0 8px;white-space:nowrap}
+.montitle{font-weight:700;font-size:18px;padding:0 4px;white-space:nowrap;min-width:124px;text-align:center}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .cal .wd{text-align:center;font-size:13px;font-weight:600;color:var(--ink-3);padding:2px 0}
 .cal .wd.sun,.cal .day.sun .dn{color:var(--red)}
@@ -222,13 +223,13 @@ textarea.input{min-height:110px;resize:vertical}
 <header>
  <div class="hwrap">
   <div class="top">
-   <h1>출석부</h1>
+   <h1 id="appTitle">출석부</h1>
+   <div class="datebar" id="todayBox"><button id="todaybtn" class="today-btn">오늘로</button></div>
    <div class="datebar">
     <button id="prev" aria-label="전날">◀</button>
     <button id="datebtn" class="date num" aria-label="날짜 고르기"></button>
     <input id="datepick" type="date" aria-hidden="true" tabindex="-1">
     <button id="next" aria-label="다음날">▶</button>
-    <button id="todaybtn" class="today-btn">오늘</button>
    </div>
   </div>
   <div class="summary"><span><b id="cntIn" class="num">0</b>명 출석</span><span id="cntAb"></span><span id="cntOut"></span><span id="cntAll"></span><span class="slotsum" id="slotsum"></span></div>
@@ -246,7 +247,7 @@ textarea.input{min-height:110px;resize:vertical}
 
  <div id="tab-check">
   <div id="streakNote" class="banner streaks" hidden></div>
-  <div id="pastNote" class="banner" hidden>지난 날짜를 보고 있습니다. 원생을 누르면 도착 시각을 직접 적을 수 있습니다.</div>
+  <div id="pastNote" class="banner" hidden>오늘이 아닌 날짜를 보고 있습니다. 원생을 누르면 도착 시각을 직접 적을 수 있습니다.</div>
   <div class="tools">
    <input id="search" class="input grow" type="search" placeholder="이름·번호 찾기" autocomplete="off">
    <button class="chip on" data-filter="all">전체</button>
@@ -284,9 +285,9 @@ textarea.input{min-height:110px;resize:vertical}
 
  <div id="tab-bday" hidden>
   <section class="panel">
-   <div class="calhead"><h2 id="calTitle"></h2><div class="datebar light"><button id="calPrev" aria-label="이전 달">◀</button><button id="calNow" class="today-btn">이번 달</button><button id="calNext" aria-label="다음 달">▶</button></div></div>
+   <div class="calhead"><h2 id="calTitle"></h2><div class="datebar light"><button id="calPrev" aria-label="이전 달">◀</button><button id="calNext" aria-label="다음 달">▶</button></div></div>
    <p class="hint">노란색은 챙기는 날, 점선은 주말이나 공휴일에 있는 실제 생일입니다.</p>
-   <div class="pad" style="padding-top:6px"><div id="cal" class="cal"></div></div>
+   <div class="pad" style="padding-top:6px"><div id="cal" class="cal"></div><button id="calNow" class="btn" style="margin-top:10px">이번 달로</button></div>
   </section>
   <section class="panel">
    <h2>다가오는 생일</h2>
@@ -557,7 +558,7 @@ function renderHeader(){
   const d = parseKey(S.day), isToday = S.day === keyOf(new Date());
   $('datebtn').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
   $('datepick').value = S.day;
-  $('todaybtn').hidden = isToday;
+  $('todayBox').hidden = isToday; $('appTitle').hidden = !isToday; // takes the title's place, so the arrows never move
   $('pastNote').hidden = isToday || S.tab !== 'check';
   const ids = new Set(S.students.map(s=>s.id));
   const ins = Object.keys(S.checks).filter(id => checkOf(id) && ids.has(id));
