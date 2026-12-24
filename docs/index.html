@@ -241,6 +241,8 @@ textarea.input{min-height:110px;resize:vertical}
    <button class="chip" data-filter="out">안 온 원생</button>
    <button class="chip" data-filter="in">온 원생</button>
    <button class="chip" data-filter="ab">결석</button>
+   <button class="chip on" data-by="slot" aria-pressed="true">부별로</button>
+   <button class="chip" data-by="grade" aria-pressed="false">학년별로</button>
    <button class="chip" id="foldAll">모두 접기</button>
    <button class="chip" id="editMode" aria-pressed="false">결석·시간 적기</button>
   </div>
@@ -598,8 +600,11 @@ function renderGrid(){
   };
   // absentees leave their class and gather in one section: marked today first, then fixed days off
   const away = [...list.filter(k => absentOf(k.id)), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
-  const groups = slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:here.filter(k => sectionOf(k) === sl.name)}));
-  const rest = here.filter(k => !groups.some(gr => gr.name === sectionOf(k)));
+  const byGrade = S.gridBy === 'grade';
+  const groups = byGrade
+    ? [...new Set(here.map(k => gradeOf(k, S.day)))].sort((a,b) => (a ?? 99) - (b ?? 99)).map(gr => ({name:gradeName(gr), kids:here.filter(k => gradeOf(k, S.day) === gr)}))
+    : slotsSorted().map(sl => ({name:sl.name, start:sl.start, kids:here.filter(k => sectionOf(k) === sl.name)}));
+  const rest = byGrade ? [] : here.filter(k => !groups.some(gr => gr.name === sectionOf(k)));
   groups.push({name:'결석', away:true, kids:away});
   if (rest.length) groups.push({name:'보통 오는 부 모름', start:'', kids:rest});
   const shown = groups.filter(gr => gr.kids.length);
@@ -771,6 +776,13 @@ $('sheetDel').addEventListener('click', () => {
 addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!$('sheetWrap').hidden) closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = true; } });
 
 /* ---------- events ---------- */
+function setGridBy(by){
+  S.gridBy = by === 'grade' ? 'grade' : 'slot'; store.set('att.gridBy', S.gridBy);
+  document.querySelectorAll('[data-by]').forEach(b => { const on = b.dataset.by === S.gridBy; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  renderGrid();
+}
+document.querySelectorAll('[data-by]').forEach(b => b.addEventListener('click', () => setGridBy(b.dataset.by)));
+setGridBy(store.get('att.gridBy'));
 $('foldAll').addEventListener('click', () => {
   const names = [...$('grid').querySelectorAll('[data-fold]')].map(b => b.dataset.fold), all = names.every(n => folded().has(n));
   names.forEach(n => all ? folded().delete(n) : folded().add(n)); saveFold();
