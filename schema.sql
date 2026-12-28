@@ -58,6 +58,12 @@ create or replace function dojang.is_off(p_off jsonb, p_day date) returns boolea
     where (e->>'f')::date <= p_day order by (e->>'f')::date desc limit 1), false) $$;
 revoke all on function dojang.is_off(jsonb, date) from public, anon, authenticated;
 
+-- 결석 기간: [{"f":"2026-12-28","t":"2027-01-05","r":"여행"}]. 기록이 없는 수업일에 결석으로 보이고, 연속 결석 알림에서는 뺍니다.
+alter table dojang.students add column if not exists away jsonb not null default '[]';
+create or replace function dojang.is_away(p_away jsonb, p_day date) returns boolean language sql immutable set search_path = '' as $$
+  select exists (select 1 from jsonb_array_elements(p_away) e where p_day between (e->>'f')::date and (e->>'t')::date) $$;
+revoke all on function dojang.is_away(jsonb, date) from public, anon, authenticated;
+
 -- 태어난 해: 학년순 보기와 유치부/초등부 구분에 씁니다.
 alter table dojang.students add column if not exists byear smallint check (byear between 1920 and 2100);
 
@@ -144,7 +150,7 @@ begin
   if c.rev = p_rev then return jsonb_build_object('rev', c.rev); end if;
   return jsonb_build_object('rev', c.rev, 'nick', v_nick,
     'settings', jsonb_build_object('slots', c.slots, 'early', c.early),
-    'students', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'no',no,'name',name,'birth',birth,'year',byear,'usual',usual,'off',st.off,'lastSlot',coalesce(l.slot,''))),'[]')
+    'students', (select coalesce(jsonb_agg(jsonb_build_object('id',id,'no',no,'name',name,'birth',birth,'year',byear,'usual',usual,'off',st.off,'away',st.away,'lastSlot',coalesce(l.slot,''))),'[]')
       from dojang.students st left join lateral (select k.slot from dojang.checks k where k.student_id = st.id and k.t <> '' order by k.day desc limit 1) l on true),
     'notices', dojang.notices_json(p_day),
     'checks', coalesce(dojang.checks_json(p_day, p_day)->(p_day::text), '{}'),
@@ -155,6 +161,7 @@ begin
               on cd.day >= (st.created_at at time zone 'Asia/Seoul')::date
              and cd.day > coalesce((select max(k.day) from dojang.checks k where k.student_id = st.id and k.t <> '' and k.day < v_today), '-infinity')
              and not dojang.is_off(st.off, cd.day)
+             and not dojang.is_away(st.away, cd.day)
             group by st.id)
       select coalesce(jsonb_agg(jsonb_build_object('id',id,'n',n,'from',f) order by n desc),'[]') from s where n >= 3));
 end $$;
@@ -210,6 +217,12 @@ begin
     if (p_patch->>'off') !~ '^[0-6]{0,7}$' then raise exception 'bad_off'; end if;
     update dojang.students set off = (select coalesce(jsonb_agg(e),'[]') from jsonb_array_elements(off) e where (e->>'f')::date < v_today)
       || jsonb_build_array(jsonb_build_object('f', v_today, 'd', p_patch->>'off')) where id = p_id;
+  end if;
+  if p_patch ? 'away' then
+    if jsonb_typeof(p_patch->'away') <> 'array' or jsonb_array_length(p_patch->'away') > 60 then raise exception 'bad_away'; end if;
+    if exists (select 1 from jsonb_array_elements(p_patch->'away') e where coalesce(e->>'f','') !~ '^\d{4}-\d\d-\d\d$' or coalesce(e->>'t','') !~ '^\d{4}-\d\d-\d\d$') then raise exception 'bad_away'; end if;
+    if exists (select 1 from jsonb_array_elements(p_patch->'away') e where (e->>'t')::date < (e->>'f')::date) then raise exception 'bad_away'; end if;
+    update dojang.students set away = (select coalesce(jsonb_agg(jsonb_build_object('f',e->>'f','t',e->>'t','r',left(coalesce(e->>'r',''),40)) order by e->>'f', e->>'t'),'[]') from jsonb_array_elements(p_patch->'away') e) where id = p_id;
   end if;
   if p_patch ? 'no' then
     if (p_patch->>'no') !~ '^[0-9]{0,10}$' then raise exception 'bad_no'; end if;

@@ -105,6 +105,8 @@ main{padding:16px var(--gr) 96px var(--gl)}
 .tablewrap{overflow:visible;touch-action:pan-y}
 #monNav{position:sticky;top:0;z-index:4;background:var(--bg);padding:max(6px,env(safe-area-inset-top,0px)) 0 6px;margin-bottom:0}
 #monTop{flex:0 0 48px;padding-left:0;padding-right:0}
+.twod{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.twod .input{width:100%;min-width:0;padding-left:8px;padding-right:8px;-webkit-appearance:none;appearance:none}
+#awayWrap .roster li{padding:6px 0}
 .monnav{display:flex;gap:8px;margin-bottom:8px}
 .monnav .btn{flex:1;padding:8px 6px}
 table.mt{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
@@ -277,7 +279,7 @@ textarea.input{min-height:110px;resize:vertical}
    <button class="chip" data-order="slot">부별로</button>
    <button id="monCopy" class="btn">엑셀용 복사</button>
   </div>
-  <p class="small" style="margin:0 0 8px">이름 옆은 오늘 온 수업입니다. 날짜 칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
+  <p class="small" style="margin:0 0 8px">이름 옆은 오늘 온 수업입니다. 날짜 칸에는 온 수업이 줄여서 나오고(1 = 1부, 유치 = 유치부), X는 결석, 고는 고정결석입니다(결석 수에는 안 들어갑니다). 결석 기간을 정한 날은 X로 나옵니다. 회색 칸은 아무도 출석하지 않은 날(수업 없는 날)입니다.</p>
   <div id="monNav" class="monnav"><button id="monL" class="btn">◀ 앞 날짜</button><button id="monT" class="btn">최근 날짜</button><button id="monR" class="btn">뒤 날짜 ▶</button><button id="monTop" class="btn" aria-label="맨 위로">▲</button></div>
   <div id="monWrap" class="panel tablewrap"></div>
   <details style="margin-top:8px"><summary class="small" style="cursor:pointer;padding:8px 0">복사가 안 될 때: 아래 글을 길게 눌러 선택하세요</summary><textarea id="monText" class="copybox" readonly></textarea></details>
@@ -321,6 +323,12 @@ textarea.input{min-height:110px;resize:vertical}
    <h2>내 이름</h2>
    <p class="hint">누가 출석을 눌렀는지 기록에 남길 때 쓰는 이름입니다. 이 기기에만 적용됩니다.</p>
    <div class="pad" style="padding-top:0"><div class="inline"><input id="myNick" class="input" placeholder="예) 김사범" maxlength="12" autocomplete="off"><button id="saveNick" class="btn primary">저장</button></div></div>
+  </section>
+  <section class="panel">
+   <h2>결석 기간 <span id="awayCnt" class="small"></span></h2>
+   <p class="hint">여행이나 부상처럼 며칠 이상 쉬는 원생입니다. 정해 둔 기간에는 수업일마다 자동으로 결석이 찍힙니다. 그날 오면 평소처럼 이름을 누르세요.</p>
+   <div class="pad" style="padding-top:0"><input id="awaySearch" class="input" type="search" placeholder="쉬는 원생 이름 찾기" aria-label="결석 기간을 정할 원생 찾기" autocomplete="off"><div id="awayPick" class="row2" style="margin-top:8px;flex-wrap:wrap" hidden></div></div>
+   <ul id="awayList" class="roster"></ul>
   </section>
   <section class="panel">
    <h2>고정결석 <span id="offCnt" class="small"></span></h2>
@@ -384,6 +392,7 @@ textarea.input{min-height:110px;resize:vertical}
    <label>고정결석 (매주 안 오는 요일)</label>
    <div id="sheetOff"></div>
   </div>
+  <button id="sheetAway" class="btn">결석 기간 정하기</button>
   <div class="foot">
    <button id="sheetDel" class="btn">기록 지우기</button>
    <div class="r"><button id="sheetClose" class="btn">닫기</button><button id="sheetSave" class="btn primary">저장</button></div>
@@ -405,6 +414,16 @@ textarea.input{min-height:110px;resize:vertical}
   <div><label for="noteItems">체크리스트 (선택, 한 줄에 하나씩)</label><textarea id="noteItems" class="input" placeholder="매트 닦기&#10;문 잠그기"></textarea></div>
   <label class="tick" style="color:var(--ink);margin:0"><input id="noteDaily" type="checkbox"><span>매일 보이기 (체크리스트는 날마다 새로 시작)</span></label>
   <div class="foot"><div class="r"><button id="noteNo" class="btn">취소</button><button id="noteSave" class="btn primary">저장</button></div></div>
+ </div>
+</div>
+<div id="awayWrap" class="backdrop" hidden>
+ <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="awayTitle">
+  <h3 id="awayTitle" style="font-size:24px"></h3>
+  <div class="twod"><div><label for="awayF">결석 시작하는 날</label><input id="awayF" class="input num" type="date"></div><div><label for="awayT">마지막 결석하는 날</label><input id="awayT" class="input num" type="date"></div></div>
+  <div><label for="awayR">사유 (선택)</label><input id="awayR" class="input" maxlength="40" placeholder="예) 가족 여행, 부상" autocomplete="off" style="width:100%"></div>
+  <p id="awayInfo" class="small" style="margin:0"></p>
+  <ul id="awayOwn" class="roster" hidden></ul>
+  <div class="foot"><div class="r"><button id="awayNo" class="btn">닫기</button><button id="awaySave" class="btn primary">저장</button></div></div>
  </div>
 </div>
 <div id="delWrap" class="backdrop" hidden>
@@ -539,6 +558,11 @@ const offDays = (k, key) => { let d = '', f = ''; for (const e of k.off || []) i
 const isOff = (k, key) => offDays(k, key).includes(String(parseKey(key).getDay()));
 // fixed absence on the open day, unless something was recorded
 const fixedOf = k => !checkOf(k.id) && !absentOf(k.id) && isOff(k, S.day);
+// absence period {f:first day, t:last day, r:reason}; it marks class days without a record, a record or a fixed day off wins
+const periodOn = (k, key) => (k.away || []).filter(e => e.f <= key && key <= e.t).pop() || null;
+const awayOf = k => !checkOf(k.id) && !absentOf(k.id) && !isOff(k, S.day) && (isWorkday(parseKey(S.day)) || Object.values(S.checks).some(c => c && c.t)) ? periodOn(k, S.day) : null;
+const mdOf = key => `${+key.slice(5,7)}/${+key.slice(8)}`;
+const periodText = e => e.f === e.t ? mdOf(e.f) : `${mdOf(e.f)}~${mdOf(e.t)}`;
 const usualOf = k => k.usual || k.lastSlot || '';
 // The class a child usually takes on one weekday: the most frequent of the last 4 visits on that weekday, the latest when tied.
 // The open day itself does not count. '' when there is no visit on that weekday yet.
@@ -563,7 +587,7 @@ function renderHeader(){
   const ids = new Set(S.students.map(s=>s.id));
   const ins = Object.keys(S.checks).filter(id => checkOf(id) && ids.has(id));
   $('cntIn').textContent = ins.length;
-  const abs = S.students.filter(k => absentOf(k.id)).length;
+  const abs = S.students.filter(k => absentOf(k.id) || awayOf(k)).length;
   const fix = S.students.filter(fixedOf).length;
   $('cntAb').textContent = [abs ? `결석 ${abs}명` : '', fix ? `고정결석 ${fix}명` : ''].filter(Boolean).join(' · ');
   const out = S.students.length - ins.length - abs - fix;
@@ -629,8 +653,8 @@ function renderGrid(){
     const c = checkOf(k.id);
     if (S.filter==='in' && !c) return false;
     const a = absentOf(k.id);
-    if (S.filter==='out' && (c || a || fixedOf(k))) return false;
-    if (S.filter==='ab' && !a && !fixedOf(k)) return false;
+    if (S.filter==='out' && (c || a || fixedOf(k) || awayOf(k))) return false;
+    if (S.filter==='ab' && !a && !fixedOf(k) && !awayOf(k)) return false;
     return !q || (k.name||'').includes(q) || (k.no||'').includes(q);
   });
   if (!list.length){ g.innerHTML = `<div class="empty">해당하는 원생이 없습니다.</div>`; return; }
@@ -639,11 +663,13 @@ function renderGrid(){
     const nm = `<span class="who1"><span class="nm">${esc(k.name)}</span>${k.no ? `<span class="no num" aria-label="출석번호 ${esc(k.no)}">${esc(k.no)}</span>` : ''}</span>`;
     if (c) return `<button class="kid in" data-id="${esc(k.id)}" style="--c:${slotColor(c.slot)}">${bd}${nm}<span class="st"><span class="tm">${esc(c.t)}</span>${esc(c.slot||'부 미정')}</span></button>`;
     if (a) return `<button class="kid ab" data-id="${esc(k.id)}">${bd}${nm}<span class="st">결석${a.reason?` · ${esc(a.reason)}`:''}</span></button>`;
+    const aw = awayOf(k);
+    if (aw) return `<button class="kid ab" data-id="${esc(k.id)}">${bd}${nm}<span class="st">결석 ${periodText(aw)}${aw.r ? ` · ${esc(aw.r)}` : ''}</span></button>`;
     if (fixedOf(k)) return `<button class="kid fix" data-id="${esc(k.id)}">${bd}${nm}<span class="st">고정결석</span></button>`;
     return `<button class="kid" data-id="${esc(k.id)}">${bd}${nm}<span class="st">누르면 출석</span></button>`;
   };
   // absentees leave their class and gather in one section: marked today first, then fixed days off
-  const away = [...list.filter(k => absentOf(k.id)), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
+  const away = [...list.filter(k => absentOf(k.id)), ...list.filter(awayOf), ...list.filter(fixedOf)], here = list.filter(k => !away.includes(k));
   const byGrade = S.gridBy === 'grade';
   const groups = byGrade
     ? [...new Set(here.map(k => gradeOf(k, S.day)))].sort((a,b) => (a ?? 99) - (b ?? 99)).map(gr => ({name:gradeName(gr), kids:here.filter(k => gradeOf(k, S.day) === gr)}))
@@ -684,6 +710,71 @@ $('offList').addEventListener('click', toggleOff);
 $('sheetOff').addEventListener('click', toggleOff);
 $('offSearch').addEventListener('input', renderOff);
 
+/* absence periods */
+let awayId = null, awayEdit = null; // awayEdit: the period being changed
+const sameP = (a, b) => a.f === b.f && a.t === b.t && (a.r||'') === (b.r||'');
+const fullMd = key => { const d = parseKey(key); return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const pRow = (k, e, name) => `<li><span style="flex:1;min-width:0;font-weight:600">${name ? `${esc(k.name)}<br>` : ''}<span class="small num">${fullMd(e.f)}${e.f === e.t ? '' : ` ~ ${fullMd(e.t)}`}${e.r ? ` · ${esc(e.r)}` : ''}</span></span><button class="btn sm" data-pe="${esc(k.id)}" data-f="${e.f}" data-t="${e.t}" data-r="${esc(e.r||'')}">고치기</button><button class="btn sm danger" data-pd="${esc(k.id)}" data-f="${e.f}" data-t="${e.t}" data-r="${esc(e.r||'')}">지우기</button></li>`;
+const pOf = b => ({f:b.dataset.f, t:b.dataset.t, r:b.dataset.r});
+function renderAway(){
+  const today = keyOf(new Date()), rows = sortedKids().flatMap(k => (k.away || []).filter(e => e.t >= today).map(e => ({k, e}))).sort((a, b) => a.e.f.localeCompare(b.e.f));
+  const now = new Set(rows.filter(x => x.e.f <= today).map(x => x.k.id)).size;
+  $('awayCnt').textContent = now ? `지금 ${now}명` : '';
+  $('awayList').innerHTML = rows.map(x => pRow(x.k, x.e, true)).join('') || '<li><span class="small">정해 둔 기간이 없습니다</span></li>';
+  const q = $('awaySearch').value.trim(), hit = q ? sortedKids().filter(k => k.name.includes(q) || (k.no||'').includes(q)) : [];
+  $('awayPick').hidden = !q;
+  $('awayPick').innerHTML = hit.slice(0, 12).map(k => `<button class="chip" data-pick="${esc(k.id)}">${esc(k.name)}</button>`).join('') || '<span class="small">해당하는 원생이 없습니다</span>';
+}
+function openAway(id, e){
+  const k = kidOf(id); if (!k) return;
+  awayId = id; awayEdit = e || null;
+  $('awayF').value = e ? e.f : S.day; $('awayT').value = e ? e.t : S.day; $('awayR').value = e ? e.r : '';
+  drawAway(); $('awayWrap').hidden = false;
+}
+function drawAway(){
+  const k = kidOf(awayId); if (!k) return;
+  $('awayTitle').textContent = `${k.name} 결석 기간${awayEdit ? ' 고치기' : ''}`;
+  const f = $('awayF').value, t = $('awayT').value;
+  let n = 0; if (f && t && f <= t) for (let d = parseKey(f), i = 0; keyOf(d) <= t && i < 800; d.setDate(d.getDate()+1), i++) if (isWorkday(d) && !isOff(k, keyOf(d))) n++;
+  $('awayInfo').textContent = f && t && f > t ? '마지막 날이 시작하는 날보다 빠릅니다.' : `주말, 공휴일, 고정결석을 빼면 ${n}일입니다. 일찍 돌아오면 마지막 날을 고치면 됩니다.`;
+  const own = (k.away || []).filter(e => !awayEdit || !sameP(e, awayEdit));
+  $('awayOwn').hidden = !own.length; $('awayOwn').innerHTML = own.slice().reverse().map(e => pRow(k, e)).join('');
+}
+const closeAway = () => { $('awayWrap').hidden = true; awayId = awayEdit = null; };
+async function saveAway(k, away, msg){
+  let ok = false; const was = k.away;
+  k.away = away; render();
+  await queue(async () => { try { await call('att_student_update', {p_id:k.id, p_patch:{away}}); ok = true; toast(msg); } catch(err){ const c = kidOf(k.id); if (c) c.away = was; render(); throw err; } });
+  return ok;
+}
+$('awaySave').addEventListener('click', async () => {
+  const k = kidOf(awayId), e = {f:$('awayF').value, t:$('awayT').value, r:$('awayR').value.trim()}; if (!k) return;
+  if (!e.f || !e.t) return toast('시작하는 날과 마지막 날을 골라 주세요', true);
+  if (e.f > e.t) return toast('마지막 날이 시작하는 날보다 빠릅니다', true);
+  if (parseKey(e.t) - parseKey(e.f) > 366 * 864e5) return toast('기간은 1년까지 정할 수 있습니다', true);
+  const rest = (k.away || []).filter(x => !awayEdit || !sameP(x, awayEdit)), hit = rest.find(x => x.f <= e.t && e.f <= x.t);
+  if (hit) return toast(`이미 정해 둔 ${periodText(hit)} 기간과 겹칩니다. 그 기간을 고쳐 주세요`, true);
+  $('awaySave').disabled = true;
+  if (await saveAway(k, [...rest, e].sort((a, b) => a.f.localeCompare(b.f)), `${k.name} ${periodText(e)} 결석으로 저장`)){ closeAway(); $('awaySearch').value = ''; renderAway(); }
+  $('awaySave').disabled = false;
+});
+for (const id of ['awayF','awayT']) $(id).addEventListener('change', () => { if (id === 'awayF' && $('awayT').value < $('awayF').value) $('awayT').value = $('awayF').value; drawAway(); });
+$('awayNo').addEventListener('click', closeAway);
+$('awayWrap').addEventListener('click', e => { if (e.target === $('awayWrap')) closeAway(); });
+$('awaySearch').addEventListener('input', renderAway);
+$('awayPick').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) openAway(b.dataset.pick); });
+for (const id of ['awayList','awayOwn']) $(id).addEventListener('click', e => {
+  const ed = e.target.closest('[data-pe]'), del = e.target.closest('[data-pd]');
+  if (ed) openAway(ed.dataset.pe, pOf(ed));
+  if (del){
+    const k = kidOf(del.dataset.pd), p = pOf(del); if (!k) return;
+    $('delTitle').textContent = `${k.name} ${periodText(p)} 결석 기간을 지울까요?`; $('delNote').textContent = '이 기간에 자동으로 찍힌 결석이 모두 없어집니다. 직접 누른 출석과 결석 기록은 남습니다.'; $('delYes').textContent = '지우기';
+    delFn = async () => { const c = kidOf(k.id); if (c && await saveAway(c, (c.away || []).filter(x => !sameP(x, p)), `${c.name} 결석 기간을 지웠습니다`)) if (awayId) drawAway(); };
+    $('delWrap').hidden = false; $('delNo').focus();
+  }
+});
+$('sheetAway').addEventListener('click', () => { const id = sheetId; closeSheet(); openAway(id); });
+
 function renderNo(){
   const missing = S.students.filter(k => !k.no).length;
   $('noCnt').textContent = missing ? `${missing}명 비어 있음` : '';
@@ -709,7 +800,7 @@ $('noList').addEventListener('change', e => {
 });
 
 function renderSetup(){
-  renderOff(); renderNo();
+  renderAway(); renderOff(); renderNo();
   const ss = S.settings.slots || [];
   if (!document.activeElement?.closest('#slots, #early')){
     $('slots').innerHTML = ss.map((s,i) => `<div class="slotrow" data-i="${i}"><input class="input" id="slotName${i}" value="${esc(s.name)}" placeholder="이름 (예: 1부)" aria-label="시간대 이름"><input class="input num" id="slotStart${i}" type="time" value="${esc(s.start)}" aria-label="시작 시각"><button class="btn sm danger" data-delslot="${i}" aria-label="시간대 지우기">지우기</button></div>`).join('');
@@ -839,6 +930,7 @@ function openSheet(id){
   $('sheetAbsent').textContent = a ? '사유 고치기' : '결석으로 표시';
   $('sheetDel').hidden = !c && !a;
   const rec = S.checks[id];
+  $('sheetAway').hidden = !kidOf(id);
   $('sheetBy').textContent = rec && (rec.t || rec.absent) ? `${rec.absent ? '결석 표시' : '출석'}: ${whoName(rec.by) || '이름 모름'} · ${fmtAt(rec.at)}에 기록` : '';
   const week = kid.usual ? kid.usual : [1,2,3,4,5,6,0].map(d => [WD[d], weekdaySlot(kid, d)]).filter(x => x[1]).map(x => x.join(' ')).join(' · ');
   $('sheetUsual').hidden = !week; $('sheetUsual').textContent = `보통 오는 부: ${week}`;
@@ -877,7 +969,7 @@ $('sheetDel').addEventListener('click', () => {
   setLocal(id, val); writeCheck(day, id, val); closeSheet();
   toast(`${val.name} 기록 지움`);
 });
-addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!$('sheetWrap').hidden) closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = true; } });
+addEventListener('keydown', e => { if (e.key === 'Escape'){ if (!$('sheetWrap').hidden) closeSheet(); if ($('delWrap').hidden) closeAway(); $('delWrap').hidden = $('pickWrap').hidden = true; } });
 
 /* ---------- events ---------- */
 function setGridBy(by){
@@ -1061,6 +1153,7 @@ function renderMonth(){
         if (c && c.t){ p++; const n = slotNo(c.slot); cells.push(`<td class="p${d.now?' now':''}" title="${esc(c.t)} ${esc(c.slot||'')}">${d.now ? esc(c.slot||'출석') : n}</td>`); tc.push(n); }
         else if (c && c.absent){ x++; cells.push(`<td class="x${d.now?' now':''}" title="${esc(c.reason||'결석')}">${d.now?'결석':'X'}</td>`); tc.push('X'); }
         else if (d.key <= todayKey && isOff(kd, d.key)){ cells.push(`<td class="f${d.now?' now':d.cls?'':' off'}" title="고정결석">${d.now?'고정':'고'}</td>`); tc.push('고'); }
+        else if (d.key <= todayKey && (d.cls || d.now && isWorkday(d.dt)) && periodOn(kd, d.key)){ x++; cells.push(`<td class="x${d.now?' now':''}" title="${esc(periodOn(kd, d.key).r || '결석 기간')}">${d.now?'결석':'X'}</td>`); tc.push('X'); }
         else { cells.push(`<td class="${d.now?'now':d.cls?'':'off'}"></td>`); tc.push(''); }
       });
       body += `<tr><td class="who">${esc(kd.name)}</td>${cut([...cells, `<td class="sum">${p}</td>`, `<td class="sum">${x||''}</td>`])}</tr>`;
@@ -1269,8 +1362,8 @@ function loginMsg(m){ $('loginErr').textContent = m || ''; $('loginErr').hidden 
 function signedOut(msg){
   S.token = null; store.set('att.token', null); store.set('att.hist', null); histTry = 0;
   Object.assign(S, {hist:null, students:[], checks:{}, before:{}, streaks:[], notices:[], monDays:{}, mon:null, monReady:false, studentsReady:false, dayReady:false, rev:-1});
-  closeSheet(); $('delWrap').hidden = $('pickWrap').hidden = $('noteWrap').hidden = $('toast').hidden = true;
-  $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('noList').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
+  closeSheet(); closeAway(); $('awaySearch').value = ''; $('delWrap').hidden = $('pickWrap').hidden = $('noteWrap').hidden = $('toast').hidden = true;
+  $('grid').innerHTML = $('monWrap').innerHTML = $('noteList').innerHTML = $('roster').innerHTML = $('offList').innerHTML = $('noList').innerHTML = $('awayList').innerHTML = $('awayPick').innerHTML = $('awayOwn').innerHTML = $('bdayList').innerHTML = $('cal').innerHTML = $('bdayUp').innerHTML = '';
   $('monText').value = '';
   $('app').hidden = true; $('login').hidden = false; $('loginNick').value = store.get('att.nick') || ''; $('loginPw').value = ''; loginMsg(msg);
 }
