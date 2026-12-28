@@ -880,13 +880,20 @@ function pickClass(id){
   const startOf = n => slotsSorted().find(s => s.name === n)?.start, realTime = c => c && c.t !== startOf(c.slot);
   const day = S.day, d = parseKey(day), isToday = day === keyOf(new Date()), cur = checkOf(id);
   $('pickTitle').textContent = `${kid.name}, ${isToday ? '오늘' : `${d.getMonth()+1}월 ${d.getDate()}일`} 몇 부에 왔나요?`;
-  $('pickNote').textContent = cur ? `지금 기록: ${cur.t} ${cur.slot || '부 미정'}. ${realTime(cur) ? '부만 바뀌고 도착 시각은 그대로입니다.' : '부를 바꾸면 도착 시각도 그 부에 맞게 바뀝니다.'}` : '고르면 바로 출석으로 기록됩니다. 지금 하는 수업이 아니면 도착 시각은 그 부의 시작 시각으로 적힙니다.';
+  $('pickNote').textContent = cur ? `지금 기록: ${cur.t} ${cur.slot || '부 미정'}. ${realTime(cur) ? '부만 바뀌고 도착 시각은 그대로입니다.' : '부를 바꾸면 도착 시각도 그 부에 맞게 바뀝니다.'}` : '고르면 바로 기록됩니다. 지금 하는 수업이 아니면 도착 시각은 그 부의 시작 시각으로 적힙니다.';
   $('pickBtns').classList.add('all');
-  $('pickBtns').innerHTML = slotsSorted().map(s => `<button class="btn" data-pick="${esc(s.name)}" aria-pressed="${cur?.slot === s.name}" style="min-height:64px;padding:6px 4px;font-size:18px;line-height:1.25;color:#fff;border:0;background:${slotColor(s.name)}">${esc(s.name)}<br><span class="num" style="font-size:13px;font-weight:500">${esc(s.start)}</span></button>`).join('');
+  $('pickBtns').innerHTML = slotsSorted().map(s => `<button class="btn" data-pick="${esc(s.name)}" aria-pressed="${cur?.slot === s.name}" style="min-height:64px;padding:6px 4px;font-size:18px;line-height:1.25;color:#fff;border:0;background:${slotColor(s.name)}">${esc(s.name)}<br><span class="num" style="font-size:13px;font-weight:500">${esc(s.start)}</span></button>`).join('')
+    + `<button class="btn danger" data-absent aria-pressed="${!!absentOf(id)}" style="grid-column:1/-1;min-height:52px;font-size:18px;background:var(--red-soft);border-color:var(--red)">결석</button>`;
   $('pickBtns').onclick = e => {
-    const b = e.target.closest('[data-pick]'); if (!b) return;
+    const b = e.target.closest('[data-pick],[data-absent]'); if (!b) return;
     $('pickWrap').hidden = true;
     if (day !== S.day) return;
+    if ('absent' in b.dataset){
+      if (absentOf(id)) return;
+      const val = {t:'', slot:'', absent:true, reason:'', name:kid.name, at:Date.now(), by:S.nick};
+      setLocal(id, val); writeCheck(day, id, val); toast(`${kid.name} 결석`);
+      return;
+    }
     const slot = b.dataset.pick, now = nowHM(), old = checkOf(id);
     if (old?.slot === slot) return;
     const t = realTime(old) ? old.t : isToday && slotsAt(now).includes(slot) ? now : startOf(slot);
