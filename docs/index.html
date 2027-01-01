@@ -522,10 +522,10 @@ function yearOf(v){
   return y >= 1920 && y <= now ? y : null;
 }
 const showBirth = (b, y) => b ? `${y ? y+'-' : ''}${+b.slice(0,2)}-${+b.slice(3)}` : '';
-// school grade on a date (the school year starts in March): 1 = 초1, 7 = 중1, 0 = 7세, -1 = 6세; null when unknown
+// school grade on a date, by Korean age (year - birth year + 1), so it goes up on 1 January: 8 = 초1. 1 = 초1, 7 = 중1, 0 = 7세, -1 = 6세; null when unknown
 function gradeOf(k, key){
   if (!k.year) return null;
-  const g = +key.slice(0,4) - (+key.slice(5,7) < 3 ? 1 : 0) - k.year - 6;
+  const g = +key.slice(0,4) - k.year - 6;
   return g < -4 ? null : Math.min(g, 13);
 }
 const gradeName = g => g === null ? '학년 모름' : g <= 0 ? `${g+7}세` : g <= 6 ? `초${g}` : g <= 9 ? `중${g-6}` : g <= 12 ? `고${g-9}` : '성인';
